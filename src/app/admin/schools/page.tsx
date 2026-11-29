@@ -19,7 +19,22 @@ export default async function SchoolsPage({ searchParams }: {
   const filters = cleanSchoolFilters(params);
   const admin = isAdmin(user);
   const db = supabase.schema("scheduler");
-  const optionsTask = db.from("schools").select("province,district").order("province").order("district").limit(2000);
+  const optionsTask = (async () => {
+    const locations = new Map<string, { province: string; district: string }>();
+    const batchSize = 500;
+    let lastId: string | undefined;
+    while (true) {
+      let query = db.from("schools").select("id,province,district").order("id").limit(batchSize);
+      if (lastId) query = query.gt("id", lastId);
+      const { data, error } = await query;
+      if (error) return { data: [], error };
+      if (!data?.length) return { data: [...locations.values()], error: null };
+      for (const { province, district } of data) {
+        locations.set(JSON.stringify([province, district]), { province, district });
+      }
+      lastId = data[data.length - 1].id;
+    }
+  })();
   const assigneesTask: Promise<{ assignees: SchoolAssignee[]; allAccounts: SchoolAssignee[]; error: string }> = admin ? (async () => {
     try {
       const service = createServiceClient();
