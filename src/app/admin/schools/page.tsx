@@ -84,7 +84,7 @@ export default async function SchoolsPage({ searchParams }: {
           {view === "all" ? "전체학교" : view === "active" ? "진행중" : view === "additional" ? "추가제안" : "제외학교"}
         </Link>)}
       </nav>
-      <SchoolFilterForm filters={filters} locations={optionsResult.data ?? []} assignees={assigneeResult.assignees} admin={admin} />
+      <SchoolFilterForm key={schoolFiltersHref(filters)} filters={filters} locations={optionsResult.data ?? []} assignees={assigneeResult.assignees} admin={admin} />
       <SchoolTable key={JSON.stringify([filters, page])} rows={rows} total={total} page={page} pageCount={pageCount} filters={filters} admin={admin} assignees={assigneeResult.assignees} assigneeById={Object.fromEntries(assigneeById)} assignmentEnabled={!assigneeResult.error && !rowsResult.error} today={koreaDateKey(new Date())} />
       {pageCount > 1 && <nav aria-label="학교 목록 페이지" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4"><p className="text-sm text-slate-500">{page} / {pageCount}페이지</p><div className="flex flex-wrap gap-2">{page > 1 && <Link href={`${schoolFiltersHref(filters, page - 1)}#school-list`} className="rounded-lg border px-3 py-2 text-sm">이전</Link>}{page < pageCount && <Link href={`${schoolFiltersHref(filters, page + 1)}#school-list`} className="rounded-lg border px-3 py-2 text-sm">다음</Link>}</div></nav>}
     </section>
