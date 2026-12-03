@@ -51,18 +51,30 @@ export function ApplicationReview() {
 
   async function save(row: CandidateReservation) {
     if (!candidate || busy.current) return;
+    const rowId = String(row.id);
+    const file = resumeFiles[rowId];
+    const original = originals[rowId];
+    const scheduleChanged = !original || original.date !== row.interview_date || original.time !== row.interview_time;
+    if (!scheduleChanged && !file) {
+      setMessage("변경할 내용이 없습니다.");
+      return;
+    }
     busy.current = true;
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      const result = await updateCandidateReservation(candidate, row.id, row.interview_date, row.interview_time);
-      if (result.error) { setError(result.error); return; }
-      const refreshed = await findCandidateReservations(candidate);
-      setOriginals(Object.fromEntries(refreshed.data.map((value) => [String(value.id), { date: value.interview_date, time: value.interview_time }])));
-      setReservations(refreshed.data);
-      setError(refreshed.error);
-      setMessage("면접 일정이 수정되었습니다.");
+      if (scheduleChanged) {
+        const result = await updateCandidateReservation(candidate, row.id, row.interview_date, row.interview_time);
+        if (result.error) { setError(result.error); return; }
+        setOriginals((values) => ({ ...values, [rowId]: { date: row.interview_date, time: row.interview_time } }));
+        setMessage("면접 일정이 수정되었습니다.");
+      }
+      if (file) {
+        const uploaded = await replaceResume(row, file);
+        if (!uploaded) return;
+        setMessage(scheduleChanged ? "면접 일정과 이력서가 저장되었습니다." : "이력서가 저장되었습니다.");
+      }
     } catch {
       setError("요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -71,27 +83,23 @@ export function ApplicationReview() {
     }
   }
 
-  async function replaceResume(row: CandidateReservation) {
+  async function replaceResume(row: CandidateReservation, file: File): Promise<boolean> {
     const rowId = String(row.id);
-    const file = resumeFiles[rowId];
-    if (!candidate || !file || busy.current) return;
+    if (!candidate) return false;
     const validation = resumeError(file.name, file.size);
     if (validation) {
       setResumeFeedback((feedback) => ({ ...feedback, [rowId]: { type: "error", text: validation } }));
-      return;
+      return false;
     }
-    busy.current = true;
     setResumeSavingId(rowId);
     const showResumeFeedback = (type: "progress" | "success" | "error", text: string) =>
       setResumeFeedback((feedback) => ({ ...feedback, [rowId]: { type, text } }));
-    setError("");
-    setMessage("");
     showResumeFeedback("progress", "이력서 업로드를 준비하고 있습니다.");
     try {
       const prepared = await prepareResumeUpload({ ...candidate, fileName: file.name, size: file.size });
       if (prepared.error || !prepared.path || !prepared.token || !prepared.ticket) {
         showResumeFeedback("error", prepared.error || "이력서 업로드를 준비하지 못했습니다.");
-        return;
+        return false;
       }
       showResumeFeedback("progress", "파일을 업로드하고 있습니다.");
       const extension = file.name.split(".").pop()!.toLowerCase();
@@ -101,20 +109,21 @@ export function ApplicationReview() {
         showResumeFeedback("error", /mime|not allowed|unsupported/i.test(uploadError.message)
           ? "이 이미지 형식은 현재 이력서 저장소에서 허용되지 않습니다. 관리자에게 문의해 주세요."
           : "파일 업로드에 실패했습니다. 파일 형식과 용량을 확인하고 다시 시도해 주세요.");
-        return;
+        return false;
       }
       showResumeFeedback("progress", "업로드한 파일을 확인하고 예약에 저장하고 있습니다.");
       const result = await replaceCandidateResume(candidate, row.id, prepared.ticket);
-      if (result.error) { showResumeFeedback("error", result.error); return; }
+      if (result.error) { showResumeFeedback("error", result.error); return false; }
       setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, resume_url: result.resumeUrl ?? null, resume_unavailable: false } : value));
       setResumeFiles((files) => ({ ...files, [rowId]: null }));
       const input = document.getElementById(`resume-${row.id}`) as HTMLInputElement | null;
       if (input) input.value = "";
       showResumeFeedback("success", `${row.resume_url ? "교체" : "등록"} 완료: ${file.name}`);
+      return true;
     } catch {
       showResumeFeedback("error", "이력서 저장 요청이 중단되었습니다. 다시 시도해 주세요.");
+      return false;
     } finally {
-      busy.current = false;
       setResumeSavingId(null);
     }
   }
@@ -162,12 +171,11 @@ export function ApplicationReview() {
             setResumeFiles((files) => ({ ...files, [String(row.id)]: validation ? null : file }));
             if (validation) event.target.value = "";
           }} />
-          <p className="mt-2 text-xs text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB</p>
-          <button type="button" disabled={!resumeFiles[String(row.id)] || saving || resumeSavingId !== null} onClick={() => void replaceResume(row)} className="mt-3 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{resumeSavingId === String(row.id) ? "이력서 저장 중..." : row.resume_url ? "이력서 교체" : "이력서 등록"}</button>
+          <p className="mt-2 text-xs text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB. 파일을 선택한 뒤 아래 수정완료를 눌러 저장하세요.</p>
           {resumeFeedback[String(row.id)]?.text && <p role={resumeFeedback[String(row.id)].type === "error" ? "alert" : "status"} aria-live="polite" className={`mt-3 rounded-xl p-3 text-sm ${resumeFeedback[String(row.id)].type === "error" ? "bg-red-50 text-red-700" : resumeFeedback[String(row.id)].type === "success" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>{resumeFeedback[String(row.id)].text}</p>}
         </div>}
       </div>
-      {row.status === "confirmed" && <button disabled={saving || resumeSavingId !== null} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "저장 중..." : "변경 저장"}</button>}
+      {row.status === "confirmed" && <button disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "저장 중..." : "수정완료"}</button>}
       {row.status === "confirmed" && candidate && <CancelReservationButton id={row.id} candidate={candidate} disabled={saving || resumeSavingId !== null} onCancelled={() => { setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, status: "cancelled" } : value)); setMessage("예약이 취소되었습니다."); }} />}
     </form>)}
     <Link href="/login" className="inline-block text-sm font-semibold text-indigo-600 hover:underline">지원하기로 돌아가기</Link>

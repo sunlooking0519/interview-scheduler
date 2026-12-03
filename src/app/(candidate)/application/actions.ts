@@ -128,7 +128,8 @@ export async function replaceCandidateResume(input: CandidateIdentity, id: strin
     if (saveError || !saved) {
       console.error("Candidate resume reservation update failed", { code: saveError?.code, message: saveError?.message, matched: !!saved });
       await removeUploadedResume(newPath);
-      return { error: "업로드는 되었지만 예약에 연결하지 못했습니다. 다시 시도해 주세요." };
+      const code = saveError?.code ?? "NO_ROW";
+      return { error: `업로드는 되었지만 예약에 연결하지 못했습니다. 관리자에게 확인코드 ${code}를 알려주세요.` };
     }
     const oldPath = managedResumePath(previous.resume_url);
     if (oldPath) await removeUploadedResume(oldPath);
