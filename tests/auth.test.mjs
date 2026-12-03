@@ -1265,6 +1265,33 @@ test("uploaded resumes require matching document or image signatures before a pu
   await assert.rejects(() => resume.verifyUploadedResume("uploads/test.jpg"));
 });
 
+test("resume cleanup removes only expired unreferenced uploads", async () => {
+  const base = "https://example.supabase.co/storage/v1/object/public/resumes/";
+  const referenced = "uploads/11111111-1111-4111-8111-111111111111.pdf";
+  const orphan = "uploads/22222222-2222-4222-8222-222222222222.jpg";
+  const recent = "uploads/33333333-3333-4333-8333-333333333333.pdf";
+  const removed = [];
+  const files = [
+    { id: "1", name: referenced.slice(8), created_at: "2026-12-01T00:00:00Z" },
+    { id: "2", name: orphan.slice(8), created_at: "2026-12-01T00:00:00Z" },
+    { id: "3", name: recent.slice(8), created_at: "2026-12-03T00:00:00Z" },
+  ];
+  const resume = load("src/server/resumes.ts", {
+    "server-only": {}, "node:crypto": crypto, "@/features/booking/resume": load("src/features/booking/resume.ts", {}),
+    "../../lib/supabase/service": { createServiceClient: () => ({
+      schema: () => ({ from: () => ({ select: () => ({ not: () => ({ order: () => ({ range: async () => ({ data: [{ resume_url: base + referenced }], error: null }) }) }) }) }) }),
+      storage: { from: () => ({
+        list: async () => ({ data: files, error: null }),
+        remove: async (paths) => { removed.push(...paths); return { error: null }; },
+      }) },
+    }) },
+  });
+  const result = await resume.pruneUnreferencedResumes(new Date("2026-12-03T02:00:00Z"));
+  assert.equal(result.scanned, 3);
+  assert.equal(result.removed, 1);
+  assert.deepEqual(removed, [orphan]);
+});
+
 test("booking persists verified resume URLs and cleans files on a slot conflict", async () => {
   for (const conflict of [false, true]) {
     let saved, cleaned = false;

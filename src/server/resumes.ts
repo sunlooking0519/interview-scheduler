@@ -39,14 +39,54 @@ export async function verifyUploadedResume(path: string) {
   if (!valid || !RESUME_TYPES[extension]) throw new Error("Invalid resume format");
   return storage.getPublicUrl(path).data.publicUrl;
 }
-export async function removeUploadedResume(path: string) {
+export async function removeUploadedResume(path: string): Promise<boolean> {
   try {
     const service = createServiceClient();
     const url = service.storage.from("resumes").getPublicUrl(path).data.publicUrl;
     const { count, error: readError } = await service.schema("scheduler").from("interviews").select("id", { count: "exact", head: true }).eq("resume_url", url);
-    if (readError || count !== 0) return;
+    if (readError || count !== 0) return false;
     const { error } = await service.storage.from("resumes").remove([path]);
-    if (error) console.error("Resume cleanup failed");
+    if (error) { console.error("Resume cleanup failed", { path, message: error.message }); return false; }
+    return true;
   }
-  catch { console.error("Resume cleanup failed"); }
+  catch { console.error("Resume cleanup failed", { path }); return false; }
+}
+
+// Upload tickets expire after one hour. A full-day grace period protects uploads
+// that are still in progress when the daily cleanup runs.
+export async function pruneUnreferencedResumes(now = new Date()) {
+  const service = createServiceClient();
+  const references = new Set<string>();
+  for (let offset = 0; ; offset += 1000) {
+    const { data, error } = await service.schema("scheduler").from("interviews")
+      .select("resume_url").not("resume_url", "is", null).order("id", { ascending: true }).range(offset, offset + 999);
+    if (error || !data) throw new Error("Cannot read resume references");
+    for (const row of data) {
+      if (typeof row.resume_url !== "string") continue;
+      const match = row.resume_url.match(/\/storage\/v1\/object\/public\/resumes\/(uploads\/[0-9a-f-]{36}\.(?:pdf|doc|docx|jpg|jpeg|png|webp))$/);
+      if (match) references.add(match[1]);
+    }
+    if (data.length < 1000) break;
+  }
+
+  const storage = service.storage.from("resumes");
+  const cutoff = now.getTime() - 24 * 60 * 60 * 1000;
+  const stale: string[] = [];
+  let scanned = 0;
+  for (let offset = 0; ; offset += 100) {
+    const { data, error } = await storage.list("uploads", { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+    if (error || !data) throw new Error("Cannot list resume uploads");
+    scanned += data.length;
+    for (const item of data) {
+      const path = `uploads/${item.name}`;
+      if (item.id && /^uploads\/[0-9a-f-]{36}\.(pdf|doc|docx|jpg|jpeg|png|webp)$/.test(path)
+        && item.created_at && Date.parse(item.created_at) < cutoff && !references.has(path)) stale.push(path);
+    }
+    if (data.length < 100) break;
+  }
+  for (let i = 0; i < stale.length; i += 100) {
+    const { error } = await storage.remove(stale.slice(i, i + 100));
+    if (error) throw new Error("Cannot remove stale resumes");
+  }
+  return { scanned, removed: stale.length };
 }
