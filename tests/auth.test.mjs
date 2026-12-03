@@ -1292,6 +1292,39 @@ test("resume cleanup removes only expired unreferenced uploads", async () => {
   assert.deepEqual(removed, [orphan]);
 });
 
+test("cancelled reservation cleanup removes returned files and reports retries", async () => {
+  const prefix = "https://example.supabase.co/storage/v1/object/public/resumes/uploads/";
+  const first = "11111111-1111-4111-8111-111111111111.pdf";
+  const second = "22222222-2222-4222-8222-222222222222.jpg";
+  const removed = [];
+  const audits = [];
+  let calls = 0;
+  const cleanup = load("src/server/cancelled-interview-retention.ts", {
+    "server-only": {},
+    "../../lib/supabase/service": { createServiceClient: () => ({
+      schema: () => ({ from: () => ({ insert: async (row) => { audits.push(row); return { error: null }; } }), rpc: async () => {
+        calls++;
+        return { data: [
+          { reservation_id: 1, resume_url: prefix + first },
+          { reservation_id: 2, resume_url: prefix + second },
+          { reservation_id: 3, resume_url: null },
+        ], error: null };
+      } }),
+      storage: { from: () => ({ getPublicUrl: () => ({ data: { publicUrl: prefix } }) }) },
+    }) },
+    "@/server/resumes": { removeUploadedResume: async (path) => { removed.push(path); return path.endsWith(".pdf"); } },
+  });
+  const result = await cleanup.purgeExpiredCancelledInterviews();
+  assert.equal(calls, 1);
+  assert.equal(result.deleted, 3);
+  assert.equal(result.resumesRemoved, 1);
+  assert.equal(result.filesPending, 1);
+  assert.deepEqual(removed, [`uploads/${first}`, `uploads/${second}`]);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].status, "completed");
+  assert.equal(audits[0].deleted_count, 3);
+});
+
 test("booking persists verified resume URLs and cleans files on a slot conflict", async () => {
   for (const conflict of [false, true]) {
     let saved, cleaned = false;
@@ -1445,6 +1478,22 @@ test("calendar sync endpoint requires the correct server secret", async () => {
     assert.equal((await route.POST(new NextRequest("https://example.com/api/calendar/sync", { headers: { authorization: `Bearer ${process.env.CALENDAR_SYNC_SECRET}` } }))).status, 200);
     assert.equal(calls, 1);
   } finally { if (previous === undefined) delete process.env.CALENDAR_SYNC_SECRET; else process.env.CALENDAR_SYNC_SECRET = previous; }
+});
+
+test("cancelled reservation cleanup endpoint rejects requests without the cron secret", async () => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = "r".repeat(32);
+  let calls = 0;
+  try {
+    const route = load("src/app/api/reservations/cleanup/route.ts", {
+      "node:crypto": crypto, "next/server": { NextResponse },
+      "@/server/cancelled-interview-retention": { purgeExpiredCancelledInterviews: async () => { calls++; return { deleted: 0, resumesRemoved: 0, filesPending: 0 }; } },
+    });
+    assert.equal((await route.GET(new NextRequest("https://example.com/api/reservations/cleanup"))).status, 401);
+    assert.equal(calls, 0);
+    assert.equal((await route.GET(new NextRequest("https://example.com/api/reservations/cleanup", { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } }))).status, 200);
+    assert.equal(calls, 1);
+  } finally { if (previous === undefined) delete process.env.CRON_SECRET; else process.env.CRON_SECRET = previous; }
 });
 
 test("Google calendar actions verify administrator access before private reads", async () => {

@@ -96,7 +96,7 @@ export function BookingPicker({ ownerId }: { ownerId?: string }) {
         <div className="mb-5">
           <label htmlFor="resume" className="block text-sm font-semibold">이력서 첨부 <span className="font-normal text-slate-500">(선택)</span></label>
           <input id="resume" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" disabled={isSubmitting} aria-describedby="resume-help" className="mt-3 block w-full min-w-0 text-sm file:mr-2 file:min-h-11 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:text-indigo-700" onChange={(event) => { const file = event.target.files?.[0] ?? null; const error = file ? resumeError(file.name, file.size) : ""; setErrorMessage(error); setResume(error ? null : file); if (error) event.target.value = ""; }} />
-          <p id="resume-help" className="mt-2 text-xs leading-5 text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB. 첨부 파일은 다운로드 링크로 공유되며 링크를 아는 사람은 열 수 있습니다.</p>
+          <p id="resume-help" className="mt-2 text-xs leading-5 text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB. 첨부 파일은 다운로드 링크로 공유되며 링크를 아는 사람은 열 수 있습니다. 예약을 취소하면 예약 정보와 이력서는 취소 후 30일이 지나면 자동 삭제됩니다.</p>
           {resume && <button type="button" disabled={isSubmitting} className="mt-2 min-h-11 text-sm text-slate-500" onClick={() => { setResume(null); const input = document.getElementById("resume") as HTMLInputElement; input.value = ""; }}>첨부 제거</button>}
         </div>
         <Button disabled={!date || !time || isSubmitting} className="w-full" onClick={handleBooking}>{uploading ? "이력서 업로드 중..." : isSubmitting ? "예약 저장 중..." : "예약 확정하기"}</Button>
