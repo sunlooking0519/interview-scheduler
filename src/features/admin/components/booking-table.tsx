@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import type { InterviewReservation } from "@/server/interviews";
 import { CancelReservationButton } from "@/features/booking/components/cancel-reservation-button";
 import { HiringButton } from "./hiring-button";
@@ -137,9 +138,13 @@ export function BookingTable({ interviews, hiringEnabled = true, initialStatus =
           <h3 id="resume-preview-title" className="text-lg font-bold">{preview.name} · 이력서</h3>
           <button type="button" onClick={() => previewDialog.current?.close()} aria-label="이력서 닫기" className="rounded-lg border border-slate-300 px-3 py-2 text-sm">닫기</button>
         </div>
-        {/\.(pdf|png|jpe?g|webp)(?:\?|$)/i.test(preview.url)
-          ? <iframe title={`${preview.name} 이력서 미리보기`} src={preview.url} className="h-[min(65dvh,700px)] w-full border-0" />
-          : <p className="p-6 text-sm text-slate-600">Word 파일은 브라우저에서 미리보기를 지원하지 않습니다. 다운로드해 확인해 주세요.</p>}
+        {/\.(png|jpe?g|webp)(?:\?|$)/i.test(preview.url)
+          ? <div className="relative h-[min(65dvh,700px)] w-full bg-slate-50 p-2">
+              <Image src={preview.url} alt={`${preview.name} 이력서`} fill unoptimized sizes="(max-width: 900px) 94vw, 900px" className="object-contain p-2" />
+            </div>
+          : /\.pdf(?:\?|$)/i.test(preview.url)
+            ? <iframe title={`${preview.name} 이력서 미리보기`} src={preview.url} className="h-[min(65dvh,700px)] w-full border-0" />
+            : <p className="p-6 text-sm text-slate-600">Word 파일은 브라우저에서 미리보기를 지원하지 않습니다. 다운로드해 확인해 주세요.</p>}
         {downloadError && <p role="alert" className="mx-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{downloadError}</p>}
         <div className="flex justify-end gap-2 p-4">
           <button type="button" onClick={() => previewDialog.current?.close()} className="rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold">닫기</button>
