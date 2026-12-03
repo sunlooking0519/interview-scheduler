@@ -105,31 +105,40 @@ export async function replaceCandidateResume(input: CandidateIdentity, id: strin
   const idText = reservationId(id);
   if (!candidate || !idText || typeof ticket !== "string" || ticket.length > 2048) return { error: "예약 정보를 다시 확인해 주세요." };
   let newPath = "";
+  let stage = "upload ticket";
   try {
     newPath = readResumeTicket(ticket, candidate.name, candidate.phone);
+    stage = "uploaded file verification";
     const newUrl = await verifyUploadedResume(newPath);
+    stage = "reservation lookup";
     const service = createServiceClient();
     const { data: previous, error: readError } = await service.schema("scheduler").from("interviews")
       .select("id,name,phone,status,hired_at,resume_url").eq("id", idText).maybeSingle();
     const samePhone = (phone: string) => phone.replace(/[^0-9+]/g, "") === candidate.phone.replace(/[^0-9+]/g, "");
     if (readError || !previous || previous.name !== candidate.name || !samePhone(previous.phone) || previous.status !== "confirmed" || previous.hired_at) {
+      if (readError) console.error("Candidate resume reservation lookup failed", { code: readError.code, message: readError.message });
       await removeUploadedResume(newPath);
       return { error: "수정할 예약을 찾을 수 없거나 수정할 수 없는 상태입니다." };
     }
+    stage = "reservation update";
     let update = service.schema("scheduler").from("interviews").update({ resume_url: newUrl })
       .eq("id", idText).eq("name", previous.name).eq("phone", previous.phone).eq("status", "confirmed").is("hired_at", null);
     update = previous.resume_url ? update.eq("resume_url", previous.resume_url) : update.is("resume_url", null);
     const { data: saved, error: saveError } = await update.select("id").maybeSingle();
     if (saveError || !saved) {
+      console.error("Candidate resume reservation update failed", { code: saveError?.code, message: saveError?.message, matched: !!saved });
       await removeUploadedResume(newPath);
-      return { error: "이력서 변경을 저장하지 못했습니다. 다시 시도해 주세요." };
+      return { error: "업로드는 되었지만 예약에 연결하지 못했습니다. 다시 시도해 주세요." };
     }
     const oldPath = managedResumePath(previous.resume_url);
     if (oldPath) await removeUploadedResume(oldPath);
     revalidatePath("/admin");
     return { error: "", resumeUrl: newUrl };
-  } catch {
+  } catch (error) {
+    console.error("Candidate resume replacement failed", { stage, message: error instanceof Error ? error.message : "unknown error" });
     if (newPath) await removeUploadedResume(newPath);
-    return { error: "이력서 파일을 확인하거나 변경하지 못했습니다. 다시 시도해 주세요." };
+    return { error: stage === "uploaded file verification"
+      ? "업로드한 파일을 확인하지 못했습니다. JPG 이미지 형식과 파일 크기를 확인해 다시 시도해 주세요."
+      : "이력서 저장 요청을 완료하지 못했습니다. 다시 시도해 주세요." };
   }
 }

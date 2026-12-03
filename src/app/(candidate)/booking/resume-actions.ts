@@ -11,7 +11,13 @@ export async function prepareResumeUpload(input: { name: string; phone: string; 
   try {
     const path = newResumePath(input.fileName.split(".").pop()!.toLowerCase());
     const { data, error } = await createServiceClient().storage.from("resumes").createSignedUploadUrl(path, { upsert: false });
-    if (error || !data) return { error: "이력서 업로드를 준비하지 못했습니다. 관리자에게 문의해 주세요." };
+    if (error || !data) {
+      console.error("Resume signed upload URL creation failed", { code: error?.statusCode, message: error?.message });
+      return { error: "이력서 업로드를 준비하지 못했습니다. 관리자에게 문의해 주세요." };
+    }
     return { error: "", path, token: data.token, ticket: resumeTicket(path, input.name, input.phone) };
-  } catch { return { error: "이력서 저장소 설정을 확인해 주세요." }; }
+  } catch (error) {
+    console.error("Resume upload preparation failed", error instanceof Error ? error.message : "unknown error");
+    return { error: "이력서 저장소 설정을 확인해 주세요." };
+  }
 }
