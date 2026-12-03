@@ -40,10 +40,10 @@ export function visibleSalesActivities<T extends { id: string; activity_type: st
   const hiddenIds = new Set<string>();
   let previousRecordedVisit: T | null = null;
   for (const activity of [...activities].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (isAutomaticSalesSummary(activity.summary)) { hiddenIds.add(activity.id); continue; }
     if (activity.activity_type !== "visit") continue;
-    if (isAutomaticSalesSummary(activity.summary)
-      || (previousRecordedVisit !== null && activity.summary.trim() === previousRecordedVisit.summary.trim()
-        && activity.occurred_at === previousRecordedVisit.occurred_at)) {
+    if (previousRecordedVisit !== null && activity.summary.trim() === previousRecordedVisit.summary.trim()
+        && activity.occurred_at === previousRecordedVisit.occurred_at) {
       hiddenIds.add(activity.id);
       continue;
     }

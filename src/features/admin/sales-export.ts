@@ -15,6 +15,7 @@ export const salesExportColumns = [
 
 export type SalesExportColumn = (typeof salesExportColumns)[number][0];
 export type SalesExportContact = {
+  id?: string;
   organization_id: string;
   name: string;
   phone: string | null;
@@ -22,6 +23,20 @@ export type SalesExportContact = {
   email: string | null;
 };
 export type SalesExportFilters = { query: string; category: string; region: string; contact: string };
+
+export function salesExportIdentities(organizations: SalesOrganizationListRow[], contacts: SalesExportContact[], filters: SalesExportFilters) {
+  const names: Record<string, string[]> = {};
+  const ids = new Map<string, string[]>();
+  for (const contact of contacts) {
+    (names[contact.organization_id] ??= []).push(contact.name);
+    const group = ids.get(contact.organization_id) ?? [];
+    group.push(contact.id ?? "");
+    ids.set(contact.organization_id, group);
+  }
+  return filterSalesOrganizationList(organizations, names, filters).map((organization) => ({
+    organizationId: organization.id, ownerId: organization.created_by ?? "", contactIds: ids.get(organization.id) ?? [],
+  }));
+}
 
 export function scopeSalesExportToWorkspace(
   organizations: SalesOrganizationListRow[], contacts: SalesExportContact[], workspaceId: string,

@@ -2,7 +2,7 @@ import { requireAdmin } from "@/server/admin-auth";
 import { createServiceClient } from "../../../../../lib/supabase/service";
 import { loadSalesOrganizationData } from "@/server/sales-organization-data";
 import { createSalesExportWorkbook } from "@/server/sales-export-workbook";
-import { buildSalesExportRows, salesExportColumns, scopeSalesExportToWorkspace, type SalesExportColumn } from "@/features/admin/sales-export";
+import { buildSalesExportRows, salesExportColumns, salesExportIdentities, scopeSalesExportToWorkspace, type SalesExportColumn } from "@/features/admin/sales-export";
 import { koreaDateKey } from "@/features/admin/sales-follow-up";
 
 export const runtime = "nodejs";
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   const rows = buildSalesExportRows(scoped.rows, scoped.contacts, allOrganizations, input.columns as SalesExportColumn[]);
   if (!rows.length) return Response.json({ error: "내보낼 기관이 없습니다." }, { status: 404 });
 
-  const buffer = await createSalesExportWorkbook(input.columns as SalesExportColumn[], rows);
+  const buffer = await createSalesExportWorkbook(input.columns as SalesExportColumn[], rows, salesExportIdentities(scoped.rows, scoped.contacts, allOrganizations));
   const day = koreaDateKey(new Date()).replaceAll("-", "");
   return new Response(new Uint8Array(buffer), { headers: {
     "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

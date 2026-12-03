@@ -284,6 +284,105 @@ test("sales export uses the visible institutions and selected column order in a 
   assert.equal(sheet.rowCount, 2);
 });
 
+test("sales Excel round trip changes only selected cells and detects a concurrent contact edit", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const crypto = await import("node:crypto");
+  const columns = [["organization", "기관명"], ["contactNames", "담당자 이름"], ["phone", "일반전화"], ["email", "이메일"], ["notes", "특이사항 · 상담 내용"]];
+  const exportModule = load("src/server/sales-export-workbook.ts", {
+    "server-only": {}, "exceljs": { default: ExcelJS, __esModule: true },
+    "@/features/admin/sales-export": { salesExportColumns: columns },
+  });
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const organization = "22222222-2222-4222-8222-222222222222";
+  const contact = "33333333-3333-4333-8333-333333333333";
+  const original = await exportModule.createSalesExportWorkbook(["organization", "email", "notes"],
+    [["기관 A", "old@example.com", "기존 상담"]], [{ organizationId: organization, ownerId: owner, contactIds: [contact] }]);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(original);
+  const sheet = workbook.getWorksheet("기관 목록");
+  sheet.getCell("B2").value = "new@example.com";
+  sheet.getCell("C2").value = "기존 상담\n추가 상담";
+  const edited = Buffer.from(await workbook.xlsx.writeBuffer());
+  const importer = load("src/server/sales-import.ts", {
+    "server-only": {}, "node:crypto": crypto, "exceljs": { default: ExcelJS, __esModule: true },
+    "@/features/admin/sales-export": { salesExportColumns: columns },
+  });
+  const parsed = await importer.parseSalesImport(edited);
+  assert.equal(parsed.rows[0].organizationId, organization);
+  const live = { ownerId: owner, name: "기관 A", updatedAt: "2026-12-03T00:00:00Z", activityAt: null,
+    values: { organization: "기관 A", email: "old@example.com", notes: "기존 상담" },
+    contacts: [{ id: contact, name: "담당자", phone: "", mobile: "", email: "old@example.com" }] };
+  const compared = importer.compareSalesImport(parsed.rows, new Map([[organization, live]]), owner);
+  assert.equal(compared.issues.length, 0);
+  assert.equal(compared.plans.length, 1);
+  assert.equal(compared.plans[0].note, "추가 상담");
+  assert.deepEqual(Object.keys(compared.plans[0].contacts[0].changes), ["email"]);
+  live.contacts[0].email = "web@example.com";
+  const stale = importer.compareSalesImport(parsed.rows, new Map([[organization, live]]), owner);
+  assert.equal(stale.issues.length, 1);
+  assert.equal(stale.plans.length, 0);
+
+  live.contacts[0].email = "old@example.com";
+  const withNames = await exportModule.createSalesExportWorkbook(["organization", "contactNames", "email"],
+    [["기관 A", "담당자", "old@example.com"]], [{ organizationId: organization, ownerId: owner, contactIds: [contact] }]);
+  const addBook = new ExcelJS.Workbook();
+  await addBook.xlsx.load(withNames);
+  addBook.getWorksheet("기관 목록").getCell("B2").value = "담당자\n새 담당자";
+  addBook.getWorksheet("기관 목록").getCell("C2").value = "old@example.com\nsecond@example.com";
+  const added = await importer.parseSalesImport(Buffer.from(await addBook.xlsx.writeBuffer()));
+  const addLive = { ...live, values: { organization: "기관 A", contactNames: "담당자", email: "old@example.com" } };
+  const comparedAdd = importer.compareSalesImport(added.rows, new Map([[organization, addLive]]), owner);
+  assert.equal(comparedAdd.issues.length, 0);
+  assert.equal(comparedAdd.plans[0].contacts.filter((item) => item.id === null).length, 1);
+  assert.equal(comparedAdd.plans[0].contacts.find((item) => item.id === null).changes.name, "새 담당자");
+
+  const secondContact = "44444444-4444-4444-8444-444444444444";
+  const many = await exportModule.createSalesExportWorkbook(["organization", "contactNames", "phone"],
+    [["기관 A", "담당자\n다른 담당자", "02-1111-2222\n"]],
+    [{ organizationId: organization, ownerId: owner, contactIds: [contact, secondContact] }]);
+  const parsedMany = await importer.parseSalesImport(Buffer.from(many));
+  const manyLive = { ...live,
+    values: { organization: "기관 A", contactNames: "담당자\n다른 담당자", phone: "02-1111-2222\n" },
+    contacts: [{ id: contact, name: "담당자", phone: "02-1111-2222", mobile: "", email: "old@example.com" },
+      { id: secondContact, name: "다른 담당자", phone: "", mobile: "", email: "" }] };
+  const unchangedMany = importer.compareSalesImport(parsedMany.rows, new Map([[organization, manyLive]]), owner);
+  assert.equal(unchangedMany.issues.length, 0);
+  assert.equal(unchangedMany.unchanged, 1);
+});
+
+test("legacy sales sheet matches only a unique institution in the signed-in workspace", async () => {
+  const ExcelJS = (await import("exceljs")).default;
+  const crypto = await import("node:crypto");
+  const columns = [["organization", "기관명"], ["updatedDate", "최근 업데이트"], ["phone", "일반전화"]];
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet("김경희");
+  sheet.addRow(columns.map(([, label]) => label));
+  sheet.addRow(["기관 A", new Date("2026-11-01T00:00:00Z"), "02-9999-0000"]);
+  sheet.addRow(["기관 B", "", ""]);
+  const importer = load("src/server/sales-import.ts", {
+    "server-only": {}, "node:crypto": crypto, "exceljs": { default: ExcelJS, __esModule: true },
+    "@/features/admin/sales-export": { salesExportColumns: columns },
+  });
+  const parsed = await importer.parseSalesImport(Buffer.from(await book.xlsx.writeBuffer()));
+  assert.equal(parsed.legacy, true);
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const organization = "22222222-2222-4222-8222-222222222222";
+  const contact = "33333333-3333-4333-8333-333333333333";
+  const live = { ownerId: owner, name: "기관 A", updatedAt: "2026-12-03T00:00:00Z", activityAt: null,
+    values: { organization: "기관 A", updatedDate: "2026-12-03", phone: "02-1111-2222" },
+    contacts: [{ id: contact, name: "담당자", phone: "02-1111-2222", mobile: "", email: "" }] };
+  const matched = importer.matchLegacySalesImport(parsed.rows, new Map([[organization, live]]), owner);
+  assert.equal(matched.issues.length, 1);
+  assert.equal(matched.matched.length, 1);
+  assert.equal(matched.matched[0].columns.includes("updatedDate"), false);
+  const compared = importer.compareSalesImport(matched.matched, new Map([[organization, live]]), owner);
+  assert.equal(compared.issues.length, 0);
+  assert.equal(compared.plans[0].contacts[0].changes.phone, "02-9999-0000");
+  const ambiguous = importer.matchLegacySalesImport(parsed.rows, new Map([[organization, live], ["other", { ...live }]]), owner);
+  assert.equal(ambiguous.matched.length, 0);
+  assert.equal(ambiguous.issues.length, 2);
+});
+
 test("sales export endpoint checks admin access and rejects unlisted columns before reading contacts", async () => {
   let reads = 0;
   let auth = 0;

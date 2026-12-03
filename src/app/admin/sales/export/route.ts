@@ -2,7 +2,7 @@ import { requireSalesStaff } from "@/server/admin-auth";
 import { loadSalesOrganizationData } from "@/server/sales-organization-data";
 import { createSalesExportWorkbook } from "@/server/sales-export-workbook";
 import {
-  buildSalesExportRows, salesExportColumns, type SalesExportColumn, type SalesExportFilters,
+  buildSalesExportRows, salesExportColumns, salesExportIdentities, type SalesExportColumn, type SalesExportFilters,
 } from "@/features/admin/sales-export";
 import { organizationCategoryOptions, salesRegionOptions } from "@/features/admin/sales-organization-list";
 import { koreaDateKey } from "@/features/admin/sales-follow-up";
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
   const rows = buildSalesExportRows(data.rows, data.contacts, filters, columns as SalesExportColumn[]);
   if (!rows.length) return Response.json({ error: "다운로드할 기관이 없습니다." }, { status: 400 });
 
-  const buffer = await createSalesExportWorkbook(columns as SalesExportColumn[], rows);
+  const buffer = await createSalesExportWorkbook(columns as SalesExportColumn[], rows, salesExportIdentities(data.rows, data.contacts, filters));
   const day = koreaDateKey(new Date()).replaceAll("-", "");
   return new Response(new Uint8Array(buffer), {
     headers: {

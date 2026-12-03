@@ -1,7 +1,7 @@
 import { koreaDateKey } from "./sales-follow-up";
 import { isAutomaticSalesSummary } from "./sales-contact-state";
 
-export type SalesOrganizationRow = { id: string; name: string; region: string | null; created_at?: string; updated_at: string; next_contact_id?: string | null; workspace_id?: string; stage?: string };
+export type SalesOrganizationRow = { id: string; name: string; region: string | null; created_by?: string; created_at?: string; updated_at: string; next_contact_id?: string | null; workspace_id?: string; stage?: string };
 export type SalesBusinessCardDate = { organization_id: string; created_at: string };
 export type SalesStatusActivity = {
   organization_id: string;
@@ -101,13 +101,13 @@ export function buildSalesOrganizationList(
     // The query is newest first. A later note without a proposal update keeps the previous status.
     if (current.proposalStatus === null && activity.proposal_status) current.proposalStatus = activity.proposal_status;
     if (current.reaction === null && activity.reaction) current.reaction = activity.reaction;
+    if (current.notes === null && activity.summary && !isAutomaticSalesSummary(activity.summary)) current.notes = activity.summary;
+    if (current.contactRegion === null && activity.visit_region) current.contactRegion = activity.visit_region;
+    if (current.contactMethod === null && activity.contact_method) current.contactMethod = activity.contact_method;
     if (activity.activity_type === "visit") {
       if (current.visitDate === null && activity.occurred_at) {
         current.visitDate = koreaDateKey(activity.occurred_at);
       }
-      if (current.contactRegion === null && activity.visit_region) current.contactRegion = activity.visit_region;
-      if (current.contactMethod === null && activity.contact_method) current.contactMethod = activity.contact_method;
-      if (current.notes === null && activity.summary && !isAutomaticSalesSummary(activity.summary)) current.notes = activity.summary;
     }
     statuses.set(activity.organization_id, current);
   }

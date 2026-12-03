@@ -4,6 +4,7 @@ import { filterSalesOrganizationList, paginateSalesOrganizations, salesOrganizat
 import { OrganizationFollowUpDialog } from "./organization-follow-up-dialog";
 import { DeleteSalesOrganizationDialog } from "./delete-sales-organization-dialog";
 import { SalesExportDialog } from "./sales-export-dialog";
+import { SalesImportDialog } from "./sales-import-dialog";
 import { SalesOrganizationFilters } from "./sales-organization-filters";
 
 const proposalLabels: Record<string, string> = { not_submitted: "미제출", planned: "제출 예정", submitted: "제출 완료" };
@@ -48,8 +49,8 @@ export function SalesDashboard({ organizations, recentActivities, contactsByOrga
       <div className="p-4 sm:p-6">
         <h2 className="text-xl font-bold">내 기관 <span className="text-indigo-600">{visible.length}</span><span className="ml-2 text-sm font-normal text-slate-500">/ {organizations.length}개</span></h2>
         <p className="mt-1 text-sm text-slate-500">최근 관리 기록 순 · 기관 유형과 지역을 함께 선택해 볼 수 있습니다.</p>
-        <div className="mt-4 hidden justify-end xl:flex"><SalesExportDialog filters={{ query, category, region, contact }} count={visible.length} disabled={loadError || visible.length === 0} /></div>
-        <SalesOrganizationFilters key={JSON.stringify([query, category, region, contact])} query={query} category={category} region={region} contact={contact} mobileTools={<SalesExportDialog filters={{ query, category, region, contact }} count={visible.length} disabled={loadError || visible.length === 0} />} />
+        <div className="mt-4 hidden justify-end gap-2 xl:flex"><SalesExportDialog filters={{ query, category, region, contact }} count={visible.length} disabled={loadError || visible.length === 0} /><SalesImportDialog /></div>
+        <SalesOrganizationFilters key={JSON.stringify([query, category, region, contact])} query={query} category={category} region={region} contact={contact} mobileTools={<><SalesExportDialog filters={{ query, category, region, contact }} count={visible.length} disabled={loadError || visible.length === 0} /><SalesImportDialog /></>} />
       </div>
       <div className="divide-y divide-slate-100 xl:hidden">{pageRows.map((item) => {
         const contacts = contactsByOrganization[item.id] ?? [];
