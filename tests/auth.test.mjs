@@ -1486,6 +1486,7 @@ test("candidate cancellation scopes RPC to id, name and phone", async () => {
     "next/cache": { revalidatePath() {} },
     "@/features/booking/dates": bookingDates,
     "@/features/booking/time-slots": timeSlots,
+    "../../../../lib/supabase/service": { createServiceClient() { throw new Error("not needed"); } },
     "../../../../lib/supabase/server": { createClient: async () => ({ schema() { return { rpc: async (fn, args) => {
       calls.push({ fn, args }); return { data: true, error: null };
     } }; } }) },
@@ -1645,12 +1646,13 @@ test("candidate review scopes RPC requests and rejects invalid updates", async (
       assert.equal(name, "scheduler");
       return { rpc: async (fn, args) => {
         calls.push({ fn, args });
-        return { data: fn === "find_candidate_reservations" ? [] : true, error: null };
+        return { data: fn.startsWith("find_candidate_reservations") ? [] : true, error: null };
       } };
     } }) },
     "@/features/booking/dates": bookingDates,
     "@/features/booking/time-slots": timeSlots,
     "@/features/booking/interview-owner": interviewOwner,
+    "../../../../lib/supabase/service": { createServiceClient() { throw new Error("not needed"); } },
   });
   const candidate = { name: " 홍길동 ", phone: "010-1234-5678" };
   assert.equal((await actions.findCandidateReservations(candidate)).error, "");
@@ -1663,6 +1665,42 @@ test("candidate review scopes RPC requests and rejects invalid updates", async (
   assert.ok((await actions.updateCandidateReservation(candidate, id, "2026-02-30", "10:00")).error);
   assert.ok((await actions.findCandidateReservations({ name: "", phone: "" })).error);
   assert.equal(calls.length, 2);
+});
+
+test("candidate resume replacement verifies ownership before swapping and removes the previous upload after saving", async () => {
+  const oldPath = "uploads/11111111-1111-4111-8111-111111111111.pdf";
+  const newPath = "uploads/22222222-2222-4222-8222-222222222222.pdf";
+  const base = "https://example.supabase.co/storage/v1/object/public/resumes/";
+  const removed = [];
+  let ownerName = "다른 지원자";
+  let updates = 0;
+  const read = { eq() { return this; }, maybeSingle: async () => ({ data: {
+    id: 2, name: ownerName, phone: "010-1234-5678", status: "confirmed", hired_at: null, resume_url: base + oldPath,
+  }, error: null }) };
+  const write = { eq() { return this; }, is() { return this; }, select() { return this; }, maybeSingle: async () => ({ data: { id: 2 }, error: null }) };
+  const actions = load("src/app/(candidate)/application/actions.ts", {
+    "next/cache": { revalidatePath() {} },
+    "../../../../lib/supabase/server": { createClient: async () => ({}) },
+    "../../../../lib/supabase/service": { createServiceClient: () => ({
+      storage: { from: () => ({ getPublicUrl: (path) => ({ data: { publicUrl: base + path } }) }) },
+      schema: () => ({ from: () => ({ select: () => read, update: () => { updates++; return write; } }) }),
+    }) },
+    "@/server/resumes": {
+      readResumeTicket: () => newPath,
+      verifyUploadedResume: async () => base + newPath,
+      removeUploadedResume: async (path) => { removed.push(path); },
+    },
+    "@/features/booking/dates": bookingDates,
+    "@/features/booking/time-slots": timeSlots,
+  });
+  const candidate = { name: "홍길동", phone: "01012345678" };
+  assert.match((await actions.replaceCandidateResume(candidate, 2, "ticket")).error, /수정할 예약/);
+  assert.deepEqual(removed, [newPath]);
+  assert.equal(updates, 0);
+  ownerName = "홍길동";
+  assert.equal((await actions.replaceCandidateResume(candidate, 2, "ticket")).error, "");
+  assert.equal(updates, 1);
+  assert.deepEqual(removed, [newPath, oldPath]);
 });
 
 test("candidate booking accepts only name and phone and omits email in insert", async () => {

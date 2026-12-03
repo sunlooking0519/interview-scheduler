@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { findCandidateReservations, updateCandidateReservation, type CandidateIdentity, type CandidateReservation } from "@/app/(candidate)/application/actions";
+import { findCandidateReservations, replaceCandidateResume, updateCandidateReservation, type CandidateIdentity, type CandidateReservation } from "@/app/(candidate)/application/actions";
+import { prepareResumeUpload } from "@/app/(candidate)/booking/resume-actions";
+import { RESUME_TYPES, resumeError } from "@/features/booking/resume";
+import { createClient } from "../../../../lib/supabase/client";
 import { BookingCalendar } from "@/features/booking/components/booking-calendar";
 import { AvailableTimeButtons } from "@/features/booking/components/available-time-buttons";
 import { formatInterviewDate } from "@/lib/date";
@@ -15,6 +18,8 @@ export function ApplicationReview() {
   const [reservations, setReservations] = useState<CandidateReservation[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [resumeFiles, setResumeFiles] = useState<Record<string, File | null>>({});
+  const [resumeSavingId, setResumeSavingId] = useState<string | null>(null);
   const busy = useRef(false);
   const [originals, setOriginals] = useState<Record<string, { date: string; time: string }>>({});
   const [error, setError] = useState("");
@@ -65,6 +70,40 @@ export function ApplicationReview() {
     }
   }
 
+  async function replaceResume(row: CandidateReservation) {
+    const file = resumeFiles[String(row.id)];
+    if (!candidate || !file || busy.current) return;
+    const validation = resumeError(file.name, file.size);
+    if (validation) { setError(validation); return; }
+    busy.current = true;
+    setResumeSavingId(String(row.id));
+    setError("");
+    setMessage("");
+    try {
+      const prepared = await prepareResumeUpload({ ...candidate, fileName: file.name, size: file.size });
+      if (prepared.error || !prepared.path || !prepared.token || !prepared.ticket) {
+        setError(prepared.error || "이력서 업로드를 준비하지 못했습니다.");
+        return;
+      }
+      const extension = file.name.split(".").pop()!.toLowerCase();
+      const { error: uploadError } = await createClient().storage.from("resumes")
+        .uploadToSignedUrl(prepared.path, prepared.token, file, { contentType: RESUME_TYPES[extension] });
+      if (uploadError) { setError("이력서 업로드에 실패했습니다. 다시 시도해 주세요."); return; }
+      const result = await replaceCandidateResume(candidate, row.id, prepared.ticket);
+      if (result.error) { setError(result.error); return; }
+      setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, resume_url: result.resumeUrl ?? null, resume_unavailable: false } : value));
+      setResumeFiles((files) => ({ ...files, [String(row.id)]: null }));
+      const input = document.getElementById(`resume-${row.id}`) as HTMLInputElement | null;
+      if (input) input.value = "";
+      setMessage(row.resume_url ? "이력서가 교체되었습니다." : "이력서가 등록되었습니다.");
+    } catch {
+      setError("이력서 변경 요청을 처리하지 못했습니다. 다시 시도해 주세요.");
+    } finally {
+      busy.current = false;
+      setResumeSavingId(null);
+    }
+  }
+
   function change(id: string | number, field: "interview_date" | "interview_time", value: string) {
     setReservations((rows) => rows.map((row) => row.id === id ? { ...row, [field]: value } : row));
     setMessage("");
@@ -95,8 +134,25 @@ export function ApplicationReview() {
           <AvailableTimeButtons key={`${row.id}-${originals[String(row.id)]?.date}-${originals[String(row.id)]?.time}`} date={row.interview_date} ownerId={row.owner_id ?? undefined} selected={row.interview_time} originalDate={row.status === "confirmed" ? originals[String(row.id)]?.date : undefined} originalTime={originals[String(row.id)]?.time} disabled={saving || row.status !== "confirmed"} onSelect={(time) => change(row.id, "interview_time", time)} />
         </div>
       </fieldset>
-      {row.status === "confirmed" && <button disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "저장 중..." : "변경 저장"}</button>}
-      {row.status === "confirmed" && candidate && <CancelReservationButton id={row.id} candidate={candidate} disabled={saving} onCancelled={() => { setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, status: "cancelled" } : value)); setMessage("예약이 취소되었습니다."); }} />}
+      <div className="rounded-xl border border-slate-200 p-4">
+        <p className="text-sm font-semibold">이력서</p>
+        {row.resume_url ? <a href={row.resume_url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-indigo-600 underline">현재 이력서 보기</a>
+          : <p className="mt-2 text-sm text-slate-500">{row.resume_unavailable ? "현재 이력서 정보를 확인할 수 없습니다." : "등록된 이력서가 없습니다."}</p>}
+        {row.status === "confirmed" && <div className="mt-4">
+          <label htmlFor={`resume-${row.id}`} className="block text-sm font-medium">새 이력서 선택</label>
+          <input id={`resume-${row.id}`} type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" disabled={saving || resumeSavingId !== null} className="mt-2 block w-full min-w-0 text-sm file:mr-2 file:min-h-11 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3 file:text-indigo-700" onChange={(event) => {
+            const file = event.target.files?.[0] ?? null;
+            const validation = file ? resumeError(file.name, file.size) : "";
+            setError(validation);
+            setResumeFiles((files) => ({ ...files, [String(row.id)]: validation ? null : file }));
+            if (validation) event.target.value = "";
+          }} />
+          <p className="mt-2 text-xs text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB</p>
+          <button type="button" disabled={!resumeFiles[String(row.id)] || saving || resumeSavingId !== null} onClick={() => void replaceResume(row)} className="mt-3 rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{resumeSavingId === String(row.id) ? "이력서 저장 중..." : row.resume_url ? "이력서 교체" : "이력서 등록"}</button>
+        </div>}
+      </div>
+      {row.status === "confirmed" && <button disabled={saving || resumeSavingId !== null} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "저장 중..." : "변경 저장"}</button>}
+      {row.status === "confirmed" && candidate && <CancelReservationButton id={row.id} candidate={candidate} disabled={saving || resumeSavingId !== null} onCancelled={() => { setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, status: "cancelled" } : value)); setMessage("예약이 취소되었습니다."); }} />}
     </form>)}
     <Link href="/login" className="inline-block text-sm font-semibold text-indigo-600 hover:underline">지원하기로 돌아가기</Link>
   </div>;
