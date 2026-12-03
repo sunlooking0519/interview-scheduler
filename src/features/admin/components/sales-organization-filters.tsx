@@ -1,12 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { organizationCategoryOptions, salesRegionOptions } from "../sales-organization-list";
 
 type Filters = { query: string; category: string; region: string; contact: string };
 
-export function SalesOrganizationFilters({ query, category, region, contact, mobileTools }: Filters & { mobileTools?: ReactNode }) {
+export function SalesOrganizationFilters({ query, category, region, contact }: Filters) {
   const router = useRouter();
   const hasFilters = Boolean(query.trim() || category || region || contact.trim());
   const inputClass = "min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900";
@@ -33,7 +33,6 @@ export function SalesOrganizationFilters({ query, category, region, contact, mob
         <label className="grid gap-1 text-xs font-semibold text-slate-600">지역<select name="region" defaultValue={region} className={inputClass}><option value="">전체 지역</option>{salesRegionOptions.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
         <label className="grid gap-1 text-xs font-semibold text-slate-600 sm:col-span-2">담당자<input name="contact" defaultValue={contact} placeholder="담당자 이름 검색" className={inputClass}/></label>
         <div className="flex flex-wrap gap-2 sm:col-span-2"><button className="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white">필터 적용</button>{hasFilters && <button type="button" onClick={() => router.push("/admin/sales", { scroll: false })} className="rounded-xl border border-slate-300 px-3 py-2.5 text-center text-sm font-semibold text-slate-700">초기화</button>}</div>
-        {mobileTools && <div className="border-t border-slate-200 pt-3 sm:col-span-2">{mobileTools}</div>}
       </div>
     </details>
   </form>
