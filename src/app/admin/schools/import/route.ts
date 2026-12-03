@@ -61,6 +61,8 @@ export async function POST(request: Request) {
       .upsert(updates, { onConflict: "education_office_code,school_code,level" });
     if (error) return Response.json({ error: "학교 데이터를 반영하지 못했습니다. 기존 배정과 기록은 그대로 유지됩니다." }, { status: 503 });
   }
-  return Response.json({ applied: true, added: comparison.added.length, changed: comparison.changed.length,
+  const affectedRegions = [...new Set([...comparison.added, ...comparison.changed]
+    .map(row => JSON.stringify([row.province, row.district])))].map(value => JSON.parse(value) as [string, string]);
+  return Response.json({ applied: true, added: comparison.added.length, changed: comparison.changed.length, affectedRegions,
     unchanged: comparison.unchanged }, { headers: { "Cache-Control": "no-store" } });
 }

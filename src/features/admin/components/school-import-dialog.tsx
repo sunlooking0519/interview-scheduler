@@ -8,7 +8,7 @@ type Preview = {
   issueCount: number; issues: { row: number; message: string }[]; fingerprint: string;
 };
 
-export function SchoolImportDialog() {
+export function SchoolImportDialog({ onApplied }: { onApplied?: (regions: [string, string][]) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const router = useRouter();
@@ -28,10 +28,11 @@ export function SchoolImportDialog() {
       form.set("mode", mode);
       if (mode === "apply" && preview) form.set("fingerprint", preview.fingerprint);
       const response = await fetch("/admin/schools/import", { method: "POST", body: form, credentials: "same-origin" });
-      const data = await response.json() as Preview & { error?: string; applied?: boolean };
+      const data = await response.json() as Preview & { error?: string; affectedRegions?: [string, string][] };
       if (!response.ok) throw new Error(data.error ?? "엑셀 업로드를 처리하지 못했습니다.");
       if (mode === "preview") setPreview(data);
       else {
+        onApplied?.(data.affectedRegions ?? []);
         setResult(`학교 ${data.added}곳 추가 · ${data.changed}곳 기본정보 변경 · ${data.unchanged}곳 변경 없음`);
         dialog.current?.close();
         setPreview(null);
