@@ -34,12 +34,12 @@ const address = (value: string, district: string) => {
 
 export class SchoolCheckError extends Error {}
 
-async function getJson(endpoint: string, values: Record<string, string>, provider: string) {
+async function getJson(endpoint: string, values: Record<string, string>, provider: string, deadline?: AbortSignal) {
   try {
     const response = await fetch(endpoint + "?" + new URLSearchParams(values), {
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(10000),
+      signal: deadline ? AbortSignal.any([deadline, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
     });
     if (!response.ok) throw new Error();
     return await response.json();
@@ -66,10 +66,14 @@ async function schoolInfo(region: SchoolCheckRegion, key: string) {
   }))).flat();
 }
 
-type NeisResponse = { schoolInfo?: [{ head?: [{ list_total_count?: number }, { RESULT?: { CODE?: string } }] }, { row?: SourceRow[] }] };
-async function neisSchools(region: SchoolCheckRegion, key: string) {
+type NeisResponse = {
+  RESULT?: { CODE?: string };
+  schoolInfo?: [{ head?: [{ list_total_count?: number }, { RESULT?: { CODE?: string } }] }, { row?: SourceRow[] }];
+};
+async function neisSchools(region: SchoolCheckRegion, key: string): Promise<SourceRow[] | null> {
   const rows: SourceRow[] = [];
   let total: number | undefined;
+  const seenPages = new Set<string>();
   for (let page = 1; page <= 20; page++) {
     const data = await getJson("https://open.neis.go.kr/hub/schoolInfo", {
       KEY: key, Type: "json", pIndex: String(page), pSize: "500", ATPT_OFCDC_SC_CODE: region.office,
@@ -77,19 +81,49 @@ async function neisSchools(region: SchoolCheckRegion, key: string) {
     const header = data?.schoolInfo?.[0]?.head;
     const count = header?.[0]?.list_total_count;
     const batch = data?.schoolInfo?.[1]?.row;
+    if (data?.RESULT?.CODE === "INFO-100") throw new SchoolCheckError("나이스 API가 운영 서버에서 보낸 인증키를 거부했습니다. Vercel의 NEIS_API_KEY 값과 해당 환경변수로 재배포됐는지 확인해 주세요.");
     if (header?.[1]?.RESULT?.CODE !== "INFO-000" || typeof count !== "number" ||
       !Number.isSafeInteger(count) || !Array.isArray(batch) || !batch.length ||
       (total !== undefined && total !== count)) break;
     total = count;
+    const signature = JSON.stringify(batch);
+    if (seenPages.has(signature)) return null;
+    seenPages.add(signature);
     rows.push(...batch);
     if (rows.length === total) {
-      const unique = new Set(rows.map(row => field(row, "SD_SCHUL_CODE")));
-      if (unique.size === rows.length && !unique.has("")) return rows;
+      const unique = new Set(rows.map(row => JSON.stringify([field(row, "SD_SCHUL_CODE"), field(row, "SCHUL_KND_SC_NM")])));
+      if (unique.size === rows.length && rows.every(row => field(row, "SD_SCHUL_CODE"))) return rows;
       break;
     }
     if (rows.length > total) break;
   }
-  throw new SchoolCheckError("나이스 학교 목록을 끝까지 확인하지 못했습니다. 인증키와 API 상태를 확인해 주세요.");
+  return null;
+}
+
+async function neisSchoolsByName(region: SchoolCheckRegion, key: string, official: Awaited<ReturnType<typeof schoolInfo>>) {
+  const queries = [...new Map(official.map(school => [identity(school.level, school.name), school])).values()];
+  const rows: SourceRow[] = [];
+  const deadline = AbortSignal.timeout(30000);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(8, queries.length) }, async () => {
+    while (next < queries.length && !deadline.aborted) {
+      const school = queries[next++];
+      const data = await getJson("https://open.neis.go.kr/hub/schoolInfo", {
+        KEY: key, Type: "json", pIndex: "1", pSize: "100", ATPT_OFCDC_SC_CODE: region.office,
+        SCHUL_NM: school.name, SCHUL_KND_SC_NM: school.level,
+      }, "나이스", deadline) as NeisResponse | null;
+      if (data?.RESULT?.CODE === "INFO-200") continue;
+      if (data?.RESULT?.CODE === "INFO-100") throw new SchoolCheckError("나이스 API가 운영 서버에서 보낸 인증키를 거부했습니다. Vercel의 NEIS_API_KEY 값을 확인해 주세요.");
+      const header = data?.schoolInfo?.[0]?.head;
+      const batch = data?.schoolInfo?.[1]?.row;
+      if (header?.[1]?.RESULT?.CODE !== "INFO-000" || !Array.isArray(batch) || header[0]?.list_total_count !== batch.length) {
+        throw new SchoolCheckError("나이스 학교명 조회 결과가 불완전합니다. 잠시 후 다시 대조해 주세요.");
+      }
+      rows.push(...batch.filter(row => identity(field(row, "SCHUL_KND_SC_NM"), field(row, "SCHUL_NM")) === identity(school.level, school.name)));
+    }
+  }));
+  if (deadline.aborted) throw new SchoolCheckError("나이스 학교명 조회 시간이 초과됐습니다. 잠시 후 다시 대조해 주세요.");
+  return [...new Map(rows.map(row => [JSON.stringify(row), row])).values()];
 }
 
 async function existingSchools(db: ReturnType<typeof createServiceClient>) {
@@ -111,10 +145,11 @@ export async function checkSchoolDirectory(region: SchoolCheckRegion, db: Return
   const schoolInfoKey = process.env.SCHOOLINFO_API_KEY?.trim();
   const neisKey = process.env.NEIS_API_KEY?.trim();
   if (!schoolInfoKey || !neisKey) throw new SchoolCheckError("서버에 학교알리미와 나이스 API 인증키를 설정해 주세요.");
-  const [official, neis, existing] = await Promise.all([schoolInfo(region, schoolInfoKey), neisSchools(region, neisKey), existingSchools(db)]);
+  const [official, bulkNeis, existing] = await Promise.all([schoolInfo(region, schoolInfoKey), neisSchools(region, neisKey), existingSchools(db)]);
   if (!official.length || new Set(official.map(row => row.sourceId)).size !== official.length) {
     throw new SchoolCheckError("학교알리미 목록이 비어 있거나 학교 식별자가 중복됩니다. 조회 범위와 원자료를 확인해 주세요.");
   }
+  const neis = bulkNeis ?? await neisSchoolsByName(region, neisKey, official);
 
   const local = existing.filter(row => row.province === region.province && row.district === region.district);
   const officialNames = new Set(official.map(row => identity(row.level, row.name)));
