@@ -23,18 +23,36 @@ export async function POST(request: Request) {
     return respond({ error: "요청을 읽을 수 없습니다." }, 400);
   }
   const region = schoolCheckRegions.find(item => item.code === input?.region);
-  if (!region || !["preview", "apply"].includes(input?.mode)) return respond({ error: "비교할 지역을 선택해 주세요." }, 400);
+  if (!region || !["preview", "apply", "replace"].includes(input?.mode)) return respond({ error: "비교할 지역을 선택해 주세요." }, 400);
+  const validId = (id: unknown): id is string => typeof id === "string" && /^[a-f0-9]{64}$/.test(id);
   const ids: unknown = input.ids;
   if (input.mode === "apply" && (!Array.isArray(ids) || !ids.length || ids.length > 400 ||
-    ids.some(id => typeof id !== "string" || !/^[a-f0-9]{64}$/.test(id)))) {
+    ids.some(id => !validId(id)))) {
     return respond({ error: "등록할 학교를 선택해 주세요." }, 400);
   }
+  if (input.mode === "replace" && !validId(input.id)) return respond({ error: "교체할 학교 정보를 선택해 주세요." }, 400);
   try {
     const db = createServiceClient();
-    const { candidates, ...summary } = await checkSchoolDirectory(region, db);
+    const { candidates, replacements, ...summary } = await checkSchoolDirectory(region, db);
     if (input.mode === "preview") {
       return respond({ ...summary, checkedAt: new Date().toISOString(),
         candidates: candidates.map(({ id, level, name, address, phone, sourceUrl }) => ({ id, level, name, address, phone, sourceUrl })) });
+    }
+    if (input.mode === "replace") {
+      const replacement = replacements.find(row => row.id === input.id);
+      const stale = () => respond({ error: "확인 이후 학교 정보가 변경됐습니다. 공식 목록을 다시 대조해 주세요." }, 409);
+      if (!replacement) return stale();
+      const { current, patch } = replacement;
+      let update = db.schema("scheduler").from("schools")
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq("id", current.id).eq("education_office_code", current.education_office_code)
+        .eq("school_code", current.school_code).eq("level", current.level)
+        .eq("province", current.province).eq("district", current.district).eq("name", current.name);
+      update = current.phone === null ? update.is("phone", null) : update.eq("phone", current.phone);
+      const { data, error } = await update.select("id");
+      if (error) return respond({ error: "학교 정보를 교체하지 못했습니다." }, 503);
+      if (data?.length !== 1) return stale();
+      return respond({ replaced: true, existing: summary.existing + Number(current.province !== region.province || current.district !== region.district) });
     }
     const selected = new Set(ids as string[]);
     const rows = candidates.filter(row => selected.has(row.id)).map(row => row.insert);

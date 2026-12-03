@@ -6,6 +6,19 @@ import type { SchoolCheckRegion } from "@/features/admin/school-check-regions";
 import { createServiceClient } from "../../lib/supabase/service";
 
 type SourceRow = Record<string, unknown>;
+type BasicSchool = { name: string; level: string; province: string; district: string; phone: string | null };
+type DbSchool = BasicSchool & { id: string; education_office_code: string; school_code: string };
+const basicFields = ["name", "level", "province", "district", "phone"] as const;
+const validPhone = (value: string) => /^0\d{1,2}-\d{3,4}-\d{4}$/.test(value);
+
+function differences(current: BasicSchool, official: BasicSchool) {
+  return basicFields.flatMap(field => {
+    const before = current[field];
+    const after = official[field];
+    const same = field === "phone" ? phoneFormat(before ?? "") === after : normalize(before ?? "") === normalize(after ?? "");
+    return same ? [] : [{ field, before, after }];
+  });
+}
 const field = (row: SourceRow, name: string) => String(row[name] ?? "").trim();
 const normalize = (value: string) => value.normalize("NFC").replace(/\s+/g, "");
 const phoneFormat = (value: string) => {
@@ -80,7 +93,7 @@ async function neisSchools(region: SchoolCheckRegion, key: string) {
 }
 
 async function existingSchools(db: ReturnType<typeof createServiceClient>) {
-  const rows: { education_office_code: string; school_code: string; name: string; level: string; province: string; district: string; phone: string }[] = [];
+  const rows: DbSchool[] = [];
   let lastId: string | undefined;
   for (;;) {
     let query = db.schema("scheduler").from("schools")
@@ -112,6 +125,8 @@ export async function checkSchoolDirectory(region: SchoolCheckRegion, db: Return
   }
   const candidates = [];
   const review = [];
+  const replacements: { id: string; current: DbSchool; patch: Record<string, string | null> }[] = [];
+  const confirmedIds = new Set<string>();
   let matched = 0;
 
   for (const school of official) {
@@ -126,33 +141,48 @@ export async function checkSchoolDirectory(region: SchoolCheckRegion, db: Return
         ? "https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=" + school.detailId
         : "https://www.schoolinfo.go.kr/index.jsp?GS_CD=" + encodeURIComponent(school.sourceId),
     };
+    const proposed = { province: region.province, district: region.district, level: school.level, name: school.name, phone: school.phone };
+    const sameName = local.filter(item => identity(item.level, item.name) === nameKey);
+    const makeReview = (reason: string, currentRows: DbSchool[], officialCode?: string, allowReplacement = false) => {
+      const current = currentRows.length === 1 ? currentRows[0] : undefined;
+      const changes = current ? differences(current, proposed) : [];
+      const patch = Object.fromEntries(changes.map(change => [change.field, change.after]));
+      const canReplace = current && allowReplacement && changes.length > 0 &&
+        !changes.some(change => change.field === "level" || (change.field === "phone" && !validPhone(school.phone)));
+      const id = createHash("sha256").update(JSON.stringify([region.code, school.sourceId, currentRows, proposed])).digest("hex");
+      if (canReplace) replacements.push({ id, current, patch });
+      return { ...source, id, reason, changes, canReplace: Boolean(canReplace), officialCode,
+        existingCodes: currentRows.map(item => item.education_office_code + " / " + item.school_code) };
+    };
     if (officialCounts.get(nameKey) !== 1 || matches.length !== 1) {
-      review.push({ ...source, reason: "학교명·학교급·도로명주소로 나이스 학교 한 곳을 확정할 수 없습니다." });
+      review.push(makeReview("학교명·학교급·도로명주소로 나이스 학교 한 곳을 확정할 수 없습니다.", sameName));
       continue;
     }
     const row = matches[0];
     const schoolCode = field(row, "SD_SCHUL_CODE");
-    const current = existing.find(item => item.education_office_code === region.office && item.school_code === schoolCode);
-    const duplicateName = local.some(item => identity(item.level, item.name) === nameKey &&
+    const currentRows = existing.filter(item => item.education_office_code === region.office && item.school_code === schoolCode);
+    const duplicateName = sameName.some(item =>
       (item.education_office_code !== region.office || item.school_code !== schoolCode));
-    if (duplicateName) {
-      review.push({ ...source, reason: "같은 지역·학교급·학교명으로 등록된 학교의 코드가 다릅니다." });
+    if (duplicateName || currentRows.length > 1) {
+      review.push(makeReview("등록된 학교명이 다른 코드와 겹치거나 같은 코드에 여러 학교급이 있습니다.",
+        [...new Set([...currentRows, ...sameName])], schoolCode));
       continue;
     }
+    const current = currentRows[0];
     if (current) {
-      if (current.province !== region.province || current.district !== region.district ||
-        identity(current.level, current.name) !== nameKey ||
-        (school.phone && phoneFormat(current.phone ?? "") !== school.phone)) {
-        review.push({ ...source, reason: "같은 나이스 코드의 기존 등록 정보와 차이가 있습니다." });
+      confirmedIds.add(current.id);
+      const found = makeReview("같은 나이스 코드의 기존 정보와 공식 정보에 차이가 있습니다.", currentRows, schoolCode, true);
+      if (found.changes.length) {
+        review.push(found);
       } else matched++;
       continue;
     }
     const loaded = field(row, "LOAD_DTM");
     const date = loaded.replace(/^(\d{4})(\d{2})(\d{2})$/, "$1-$2-$3");
     const parsed = new Date(date + "T00:00:00Z");
-    if (!/^\d{7}$/.test(schoolCode) || !/^0\d{1,2}-\d{3,4}-\d{4}$/.test(school.phone) ||
+    if (!/^\d{7}$/.test(schoolCode) || !validPhone(school.phone) ||
       !/^\d{8}$/.test(loaded) || Number.isNaN(parsed.getTime()) || !parsed.toISOString().startsWith(date)) {
-      review.push({ ...source, reason: "학교코드, 대표전화 또는 자료 기준일 확인이 필요합니다." });
+      review.push(makeReview("학교코드, 대표전화 또는 자료 기준일 확인이 필요합니다.", [], schoolCode));
       continue;
     }
     const insert = {
@@ -162,7 +192,7 @@ export async function checkSchoolDirectory(region: SchoolCheckRegion, db: Return
     const id = createHash("sha256").update(JSON.stringify([school.sourceId, source.address, insert])).digest("hex");
     candidates.push({ ...source, id, insert });
   }
-  const unverified = local.filter(row => !officialNames.has(identity(row.level, row.name)))
+  const unverified = local.filter(row => !confirmedIds.has(row.id) && !officialNames.has(identity(row.level, row.name)))
     .map(({ name, level }) => ({ name, level }));
-  return { official: official.length, existing: local.length, matched, candidates, review, unverified };
+  return { official: official.length, existing: local.length, matched, candidates, review, unverified, replacements };
 }
