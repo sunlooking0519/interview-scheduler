@@ -25,6 +25,17 @@ export function ApplicationReview() {
   const [originals, setOriginals] = useState<Record<string, { date: string; time: string }>>({});
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const submittedDialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    if (submitted && !submittedDialog.current?.open) submittedDialog.current?.showModal();
+  }, [submitted]);
+
+  function finishSubmission() {
+    sessionStorage.removeItem("candidate");
+    router.replace("/login");
+  }
 
   useEffect(() => {
     let active = true;
@@ -55,10 +66,6 @@ export function ApplicationReview() {
     const file = resumeFiles[rowId];
     const original = originals[rowId];
     const scheduleChanged = !original || original.date !== row.interview_date || original.time !== row.interview_time;
-    if (!scheduleChanged && !file) {
-      setMessage("변경할 내용이 없습니다.");
-      return;
-    }
     busy.current = true;
     setSaving(true);
     setError("");
@@ -75,6 +82,7 @@ export function ApplicationReview() {
         if (!uploaded) return;
         setMessage(scheduleChanged ? "면접 일정과 이력서가 저장되었습니다." : "이력서가 저장되었습니다.");
       }
+      setSubmitted(true);
     } catch {
       setError("요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
@@ -171,13 +179,18 @@ export function ApplicationReview() {
             setResumeFiles((files) => ({ ...files, [String(row.id)]: validation ? null : file }));
             if (validation) event.target.value = "";
           }} />
-          <p className="mt-2 text-xs text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB. 파일을 선택한 뒤 아래 수정완료를 눌러 저장하세요.</p>
+          <p className="mt-2 text-xs text-slate-500">PDF, Word(.doc, .docx), 이미지(JPG, PNG, WebP) · 최대 5MB. 파일을 선택했다면 아래 지원서 제출을 눌러 저장하세요.</p>
           {resumeFeedback[String(row.id)]?.text && <p role={resumeFeedback[String(row.id)].type === "error" ? "alert" : "status"} aria-live="polite" className={`mt-3 rounded-xl p-3 text-sm ${resumeFeedback[String(row.id)].type === "error" ? "bg-red-50 text-red-700" : resumeFeedback[String(row.id)].type === "success" ? "bg-emerald-50 text-emerald-700" : "bg-indigo-50 text-indigo-700"}`}>{resumeFeedback[String(row.id)].text}</p>}
         </div>}
       </div>
-      {row.status === "confirmed" && <button disabled={saving} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "저장 중..." : "수정완료"}</button>}
+      {row.status === "confirmed" && <button type="submit" disabled={saving || resumeSavingId !== null} className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white disabled:bg-slate-300">{saving ? "제출 중..." : "지원서 제출"}</button>}
       {row.status === "confirmed" && candidate && <CancelReservationButton id={row.id} candidate={candidate} disabled={saving || resumeSavingId !== null} onCancelled={() => { setReservations((rows) => rows.map((value) => value.id === row.id ? { ...value, status: "cancelled" } : value)); setMessage("예약이 취소되었습니다."); }} />}
     </form>)}
+    {submitted && <dialog ref={submittedDialog} onClose={finishSubmission} aria-labelledby="submission-complete-title" className="m-auto w-[min(92vw,420px)] rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl backdrop:bg-slate-950/60">
+      <h2 id="submission-complete-title" className="text-lg font-bold text-slate-900">지원서 제출 완료</h2>
+      <p className="mt-4 text-sm text-slate-700">지원서 제출이 완료되었습니다. 감사합니다.</p>
+      <button type="button" autoFocus onClick={() => submittedDialog.current?.close()} className="mt-6 w-full rounded-xl bg-indigo-600 px-5 py-3 text-sm font-semibold text-white">확인</button>
+    </dialog>}
     <Link href="/login" className="inline-block text-sm font-semibold text-indigo-600 hover:underline">지원하기로 돌아가기</Link>
   </div>;
 }
