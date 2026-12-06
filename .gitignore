@@ -9,3 +9,5 @@ supabase/private/
 .env*
 !.env.example
 imports/school-management/*.xlsx
+docs/11월영업권정리.xlsx
+docs/11월영업권정리-import.sql
