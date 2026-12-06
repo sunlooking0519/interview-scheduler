@@ -54,10 +54,11 @@ export async function POST(request: Request) {
   const legacyMatch = parsed.legacy ? matchLegacySalesImport(parsed.rows, byId, user.id) : null;
   const comparison = compareSalesImport(legacyMatch?.matched ?? parsed.rows, byId, user.id);
   if (legacyMatch) comparison.issues.push(...legacyMatch.issues);
+  const skipped = new Set(comparison.issues.map((issue) => issue.row)).size;
   const fingerprint = createHash("sha256").update(parsed.digest).update(JSON.stringify({ plans: comparison.plans, issues: comparison.issues,
     rows: data.rows.map((row) => [row.id, row.updated_at]), contacts: data.contacts, activities: data.activities.map((a) => [a.id, a.created_at, a.edited_at]) })).digest("hex");
   const preview = { total: parsed.rows.length, changed: comparison.plans.length, unchanged: comparison.unchanged, legacy: parsed.legacy,
-    issueCount: comparison.issues.length, issues: comparison.issues.slice(0, 50),
+    issueCount: skipped, issues: comparison.issues.slice(0, 50),
     changes: comparison.plans.map((plan) => ({ row: plan.row, organization: plan.organization,
       fields: [...plan.changes.map((change) => `${labels[change.field]}: ${change.before || "미기록"} → ${change.after}`),
         ...plan.contacts.flatMap((contact) => Object.entries(contact.changes).map(([key, value]) => `담당자 ${key}: ${contact.before[key] || "미기록"} → ${value}`)),
@@ -67,8 +68,9 @@ export async function POST(request: Request) {
     return Response.json({ error: "기존 파일의 기관명 매칭과 변경 내용을 확인해 주세요." }, { status: 400 });
   if (form.get("fingerprint") !== fingerprint)
     return Response.json({ error: "파일 또는 웹 데이터가 변경됐습니다. 다시 미리보기를 확인해 주세요." }, { status: 409 });
-  if (comparison.issues.length) return Response.json({ error: "확인이 필요한 행을 먼저 수정해 주세요.", ...preview }, { status: 400 });
-  if (!comparison.plans.length) return Response.json({ applied: true, changed: 0, unchanged: comparison.unchanged });
+  if (skipped && form.get("skipIssues") !== "yes")
+    return Response.json({ error: "확인 필요 행을 제외할지 선택해 주세요.", ...preview }, { status: 400 });
+  if (!comparison.plans.length) return Response.json({ applied: true, changed: 0, unchanged: comparison.unchanged, skipped });
   const operations = comparison.plans.map((plan) => {
     const live = data.rows.find((row) => row.id === plan.organizationId)!;
     const modified = Object.fromEntries(plan.changes.map((change) => [change.field, change.after]));
@@ -85,5 +87,5 @@ export async function POST(request: Request) {
   if (error) return Response.json({ error: ["42883", "PGRST202"].includes(error.code) ? "영업 엑셀 업로드 SQL을 먼저 적용해 주세요."
     : error.code === "40001" ? "업로드 중 웹 데이터가 변경됐습니다. 다시 미리보기를 확인해 주세요."
     : "엑셀 변경을 반영하지 못했습니다. 파일과 기관 정보를 확인해 주세요." }, { status: 409 });
-  return Response.json({ applied: true, changed: applied, unchanged: comparison.unchanged }, { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ applied: true, changed: applied, unchanged: comparison.unchanged, skipped }, { headers: { "Cache-Control": "no-store" } });
 }

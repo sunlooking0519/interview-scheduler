@@ -387,6 +387,49 @@ test("legacy sales sheet matches only a unique institution in the signed-in work
   await assert.rejects(importer.parseSalesImport(Buffer.from(await book.xlsx.writeBuffer())), /C3 셀/);
 });
 
+test("sales import applies valid rows only after explicitly acknowledging skipped issues", async () => {
+  const owner = "11111111-1111-4111-8111-111111111111";
+  const organization = "22222222-2222-4222-8222-222222222222";
+  const calls = [];
+  const route = load("src/app/admin/sales/import/route.ts", {
+    "node:crypto": crypto,
+    "@/server/admin-auth": { requireSalesStaff: async () => ({ user: { id: owner }, supabase: {
+      schema: () => ({ rpc: async (_name, args) => { calls.push(args); return { data: 1, error: null }; } }),
+    } }) },
+    "@/server/sales-organization-data": { loadSalesOrganizationData: async () => ({ rows: [{
+      id: organization, name: "기관 A", created_by: owner, updated_at: "2026-12-06T00:00:00Z",
+      proposalStatus: null, reaction: null, contactMethod: "visit", visitDate: null, contactRegion: "",
+    }], contacts: [], activities: [], loadError: false }) },
+    "@/features/admin/sales-export": { salesExportColumns: [["region", "지역"]], buildSalesExportRows: () => [[""]] },
+    "@/server/sales-import": {
+      parseSalesImport: async () => ({ rows: [{ columns: ["region"] }], digest: "a".repeat(64), legacy: false }),
+      compareSalesImport: () => ({ plans: [{ row: 2, organization: "기관 A", organizationId: organization,
+        changes: [{ field: "region", before: "", after: "광주" }], note: "", contacts: [],
+        expectedUpdatedAt: "2026-12-06T00:00:00Z", expectedActivityAt: null }],
+      issues: [{ row: 3, message: "기관을 찾지 못했습니다." }], unchanged: 0 }),
+    },
+    "@/features/admin/sales-follow-up": { koreaDateKey: () => "2026-12-06" },
+  });
+  const request = (mode, fingerprint, skipIssues) => {
+    const form = new FormData();
+    form.set("mode", mode); form.set("file", new File(["PK12"], "sales.xlsx"));
+    if (fingerprint) form.set("fingerprint", fingerprint);
+    if (skipIssues) form.set("skipIssues", "yes");
+    return new Request("https://example.com/admin/sales/import", { method: "POST", body: form });
+  };
+  const preview = await (await route.POST(request("preview"))).json();
+  assert.equal(preview.changed, 1);
+  assert.equal(preview.issueCount, 1);
+  assert.equal((await route.POST(request("apply", preview.fingerprint))).status, 400);
+  assert.equal(calls.length, 0);
+  const result = await (await route.POST(request("apply", preview.fingerprint, true))).json();
+  assert.equal(result.changed, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].p_rows.length, 1);
+  assert.equal(calls[0].p_rows[0].organizationId, organization);
+});
+
 test("sales export endpoint checks admin access and rejects unlisted columns before reading contacts", async () => {
   let reads = 0;
   let auth = 0;
