@@ -353,12 +353,13 @@ test("sales Excel round trip changes only selected cells and detects a concurren
 test("legacy sales sheet matches only a unique institution in the signed-in workspace", async () => {
   const ExcelJS = (await import("exceljs")).default;
   const crypto = await import("node:crypto");
-  const columns = [["organization", "기관명"], ["updatedDate", "최근 업데이트"], ["phone", "일반전화"]];
+  const columns = [["organization", "기관명"], ["updatedDate", "최근 업데이트"], ["phone", "일반전화"], ["email", "이메일"]];
   const book = new ExcelJS.Workbook();
   const sheet = book.addWorksheet("김경희");
   sheet.addRow(columns.map(([, label]) => label));
   sheet.addRow(["기관 A", new Date("2026-11-01T00:00:00Z"), "02-9999-0000"]);
   sheet.addRow(["기관 B", "", ""]);
+  sheet.getCell("D2").value = { text: "contact@example.com", hyperlink: "mailto:contact@example.com" };
   const importer = load("src/server/sales-import.ts", {
     "server-only": {}, "node:crypto": crypto, "exceljs": { default: ExcelJS, __esModule: true },
     "@/features/admin/sales-export": { salesExportColumns: columns },
@@ -369,7 +370,7 @@ test("legacy sales sheet matches only a unique institution in the signed-in work
   const organization = "22222222-2222-4222-8222-222222222222";
   const contact = "33333333-3333-4333-8333-333333333333";
   const live = { ownerId: owner, name: "기관 A", updatedAt: "2026-12-03T00:00:00Z", activityAt: null,
-    values: { organization: "기관 A", updatedDate: "2026-12-03", phone: "02-1111-2222" },
+    values: { organization: "기관 A", updatedDate: "2026-12-03", phone: "02-1111-2222", email: "" },
     contacts: [{ id: contact, name: "담당자", phone: "02-1111-2222", mobile: "", email: "" }] };
   const matched = importer.matchLegacySalesImport(parsed.rows, new Map([[organization, live]]), owner);
   assert.equal(matched.issues.length, 1);
@@ -378,9 +379,12 @@ test("legacy sales sheet matches only a unique institution in the signed-in work
   const compared = importer.compareSalesImport(matched.matched, new Map([[organization, live]]), owner);
   assert.equal(compared.issues.length, 0);
   assert.equal(compared.plans[0].contacts[0].changes.phone, "02-9999-0000");
+  assert.equal(compared.plans[0].contacts[0].changes.email, "contact@example.com");
   const ambiguous = importer.matchLegacySalesImport(parsed.rows, new Map([[organization, live], ["other", { ...live }]]), owner);
   assert.equal(ambiguous.matched.length, 0);
   assert.equal(ambiguous.issues.length, 2);
+  sheet.getCell("C3").value = { formula: "1+1", result: 2 };
+  await assert.rejects(importer.parseSalesImport(Buffer.from(await book.xlsx.writeBuffer())), /C3 셀/);
 });
 
 test("sales export endpoint checks admin access and rejects unlisted columns before reading contacts", async () => {

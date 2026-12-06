@@ -22,12 +22,17 @@ export type SalesImportRow = {
   values: Partial<Record<SalesExportColumn, string>>;
 };
 
-function valueOf(value: ExcelJS.CellValue, date: boolean): string {
+function valueOf(cell: ExcelJS.Cell, date: boolean): string {
+  const value = cell.value;
   if (value === null || value === undefined) return "";
   if (Object.prototype.toString.call(value) === "[object Date]") return (value as Date).toISOString().slice(0, 10);
   if (typeof value === "string") return value.replace(/\r\n/g, "\n");
   if (typeof value === "number") return date ? "!invalid-date" : String(value);
-  throw new Error("수식·링크가 들어간 셀은 업로드할 수 없습니다. 값으로 붙여넣어 주세요.");
+  // Excel stores clickable email addresses as hyperlink objects. Only use the displayed text.
+  const link = value as { text?: unknown; hyperlink?: unknown; formula?: unknown; sharedFormula?: unknown };
+  if (typeof link.text === "string" && typeof link.hyperlink === "string"
+    && link.formula === undefined && link.sharedFormula === undefined) return link.text.replace(/\r\n/g, "\n");
+  throw new Error(`${cell.address} 셀에 수식 또는 지원하지 않는 값이 있습니다. 값으로 붙여넣어 주세요.`);
 }
 
 function normalized(column: SalesExportColumn, value: string): string {
@@ -85,7 +90,7 @@ export async function parseSalesImport(buffer: Buffer): Promise<{ rows: SalesImp
     for (let index = 0; index < columns.length; index++) {
       const key = columns[index];
       baseline[key] = normalized(key, original[index]);
-      values[key] = normalized(key, valueOf(row.getCell(index + 1).value, dateColumns.has(key)));
+      values[key] = normalized(key, valueOf(row.getCell(index + 1), dateColumns.has(key)));
     }
     rows.push({ row: number, organizationId, ownerId, contactIds, columns, baseline, values });
   }
