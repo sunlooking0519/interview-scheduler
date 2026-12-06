@@ -11,7 +11,7 @@ const reactions = [
   ["not_interested", "관심 없음"], ["no_response", "응답 없음"],
 ] as const;
 
-type Contact = { id: string; name: string; email: string | null };
+type Contact = { id: string; name: string; email: string | null; phone: string | null; mobile: string | null };
 type FollowUpProps = { organization: SalesOrganizationListRow; today: string; contacts: Contact[] };
 const input = "mt-1 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm";
 
@@ -20,6 +20,7 @@ function FollowUpForm({ organization, today, contacts, onClose, onReset }: Follo
   const [contactId, setContactId] = useState(initialContact?.id ?? "new");
   const [contactName, setContactName] = useState(initialContact?.name ?? "");
   const [contactEmail, setContactEmail] = useState(initialContact?.email ?? "");
+  const selectedContact = contacts.find((item) => item.id === contactId);
   const [updateDateChanged, setUpdateDateChanged] = useState(false);
   const [state, action, pending] = useActionState(recordOrganizationContactState, { error: "", saved: false });
   const chooseContact = (id: string) => {
@@ -41,6 +42,12 @@ function FollowUpForm({ organization, today, contacts, onClose, onReset }: Follo
     <label className="text-sm font-semibold text-slate-700 sm:col-span-2">담당자 선택<select name="contact_id" value={contactId} onChange={(event) => chooseContact(event.target.value)} className={input}>{contacts.map((person) => <option key={person.id} value={person.id}>{person.name}{person.email ? ` · ${person.email}` : ""}</option>)}<option value="new">새 담당자 등록</option></select></label>
     <label className="text-sm font-semibold text-slate-700">담당자 이름<input name="contact_name" required maxLength={120} value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="담당자 이름" className={input} /></label>
     <label className="text-sm font-semibold text-slate-700">이메일<input name="contact_email" type="email" maxLength={200} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} placeholder="담당자 이메일 (선택)" className={input} /></label>
+    <div className="grid gap-3 rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2 sm:grid-cols-2" aria-label="선택한 담당자 연락처">
+      {([ ["일반전화", selectedContact?.phone], ["휴대전화", selectedContact?.mobile] ] as const).map(([label, number]) => {
+        const dial = number?.replace(/[^+\d]/g, "") ?? "";
+        return <div key={label} className="min-w-0"><p className="font-semibold text-slate-600">{label}</p>{number ? <a href={`tel:${dial}`} className="mt-1 inline-block break-all font-medium text-indigo-700 underline">{number}</a> : <p className="mt-1 text-slate-400">미등록</p>}</div>;
+      })}
+    </div>
     <p className="text-xs text-slate-500 sm:col-span-2">담당자가 교체됐다면 ‘새 담당자 등록’을 선택하세요. 기존 담당자의 명함과 활동 기록은 유지됩니다.</p>
     <label className="text-sm font-semibold text-slate-700">방문일<input type="date" name="visit_date" required max={today} defaultValue={organization.visitDate ?? ""} className={input} /></label>
     <label className="text-sm font-semibold text-slate-700">방문지역<input name="visit_region" required maxLength={120} defaultValue={organization.contactRegion} placeholder="예: 광주광역시 북구" className={input} /></label>

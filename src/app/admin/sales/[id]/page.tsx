@@ -82,7 +82,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">
       <section id="quick-log" className={`${card} scroll-mt-6 border-indigo-200 shadow-sm`}>
         <p className="text-xs font-bold tracking-[0.16em] text-indigo-600">QUICK LOG</p><h2 className="mt-2 text-xl font-bold">방금 한 영업 활동 기록</h2><p className="mt-1 text-sm text-slate-500">전체 기관의 후속관리와 같은 항목으로 현재 상태를 기록합니다.</p>
-        <OrganizationFollowUpEditor organization={followUpOrganization} contacts={contacts.map((contact) => ({ id: contact.id, name: contact.name, email: contact.email }))} today={koreaDateKey(new Date())} />
+        <OrganizationFollowUpEditor organization={followUpOrganization} contacts={contacts.map((contact) => ({ id: contact.id, name: contact.name, email: contact.email, phone: contact.phone, mobile: contact.mobile }))} today={koreaDateKey(new Date())} />
         <details id="advanced-activity-log" className="mt-5 scroll-mt-6 rounded-xl border border-slate-200 bg-slate-50 p-4">
           <summary className="cursor-pointer text-sm font-bold text-indigo-700">후속 차수·다음 행동 상세 기록</summary>
           <p className="mt-2 text-xs text-slate-600">1차 메일, 2차 연락, 다음 행동 기한을 관리할 때 사용합니다.</p>
