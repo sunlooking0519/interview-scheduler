@@ -15,6 +15,7 @@ export function AdminNavigation({ role }: { role: string }) {
       { href: "/admin/schools", text: "학교 관리", active: pathname.startsWith("/admin/schools") },
     ] : []),
     ...(["admin", "super_admin"].includes(role) ? [
+      { href: "/admin/proposals", text: "제안서 관리", active: pathname.startsWith("/admin/proposals") },
       { href: "/admin/members", text: "강사 관리", active: pathname.startsWith("/admin/members") },
     ] : []),
   ];

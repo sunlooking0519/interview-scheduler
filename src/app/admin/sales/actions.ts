@@ -508,7 +508,7 @@ export async function saveMeeting(data: FormData) {
 }
 
 export async function createProposal(data: FormData) {
-  const { supabase } = await requireSalesStaff();
+  const { supabase } = await requireAdmin();
   const organization_id = validId(field(data, "organization_id"));
   const title = field(data, "title", 200);
   if (!title) throw new Error("제안서 제목을 입력해 주세요.");
@@ -518,7 +518,7 @@ export async function createProposal(data: FormData) {
 }
 
 export async function saveProposal(id: string, expectedRevision: number, title: string, body: string) {
-  const { supabase } = await requireSalesStaff();
+  const { supabase } = await requireAdmin();
   validId(id);
   if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1 || !title.trim() || title.length > 200 || body.length > 100000) return { error: "제안서 내용을 확인해 주세요.", revision: expectedRevision };
   const { data, error } = await supabase.schema("scheduler").from("sales_proposals")
@@ -531,7 +531,7 @@ export async function saveProposal(id: string, expectedRevision: number, title: 
 }
 
 export async function restoreProposalVersion(proposalId: string, versionId: string, expectedRevision: number) {
-  const { supabase } = await requireSalesStaff();
+  const { supabase } = await requireAdmin();
   validId(proposalId); validId(versionId);
   const { data, error } = await supabase.schema("scheduler").from("sales_proposal_versions").select("title,body").eq("id", versionId).eq("proposal_id", proposalId).single();
   if (error || !data) return { error: "복원할 버전을 찾지 못했습니다.", revision: expectedRevision };
