@@ -38,3 +38,5 @@ update auth.users set raw_app_meta_data='{"role":"instructor"}' where id='000000
 \ir ../supabase/proposal-library.sql
 \ir ../supabase/proposal-library.sql
 \ir proposal-library.sql
+\ir ../supabase/proposal-recipients.sql
+\ir proposal-recipients.sql

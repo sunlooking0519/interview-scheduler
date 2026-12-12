@@ -2585,3 +2585,29 @@ test("Naver SMTP checks only the official account and never sends mail", async (
   assert.equal(await verifyNaver(), "unreachable");
   assert.equal(closed, 3);
 });
+
+test("recipient review requires admin and withholds approval controls for blocked addresses", async () => {
+  let checks = 0;
+  const query = {
+    order() { return this; },
+    range(start, end) {
+      assert.equal(start, 0);
+      assert.equal(end, 24);
+      return { count: 2, data: [
+        { revision: "first", kind: "school", organization_id: "school", organization: "학교", email: "a@example.org", state: "pending" },
+        { revision: "second", kind: "sales", organization_id: "org", organization: "기관", email: "bad", state: "pending", blocked: "invalid" },
+      ] };
+    },
+  };
+  const { default: Page } = load("src/app/admin/proposals/recipients/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" }, "next/navigation": {},
+    "@/server/admin-auth": { requireAdmin: async () => {
+      checks++;
+      return { supabase: { schema: () => ({ rpc: () => query }) } };
+    } },
+  });
+  const html = renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ state: "all" }) }));
+  assert.equal(checks, 1);
+  assert.equal(html.match(/value="approved"/g)?.length, 1);
+  assert.match(html, /이메일 형식을 확인하세요/);
+});

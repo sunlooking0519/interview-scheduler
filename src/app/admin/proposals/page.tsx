@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireAdmin } from "@/server/admin-auth";
 import { redirect } from "next/navigation";
 
@@ -56,6 +57,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
     <header><p className="text-sm font-semibold text-indigo-700">최고관리자 전용</p>
       <h1 className="my-2 text-3xl font-bold">제안서 보관함</h1>
       <p className="text-sm text-slate-600">원본은 최고관리자만 열람할 수 있습니다. 수정한 PDF는 새 파일로 등록하고 이전 파일은 사용 중지하세요.</p>
+      <Link className="mt-4 inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
