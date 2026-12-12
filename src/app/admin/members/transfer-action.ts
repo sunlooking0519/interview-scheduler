@@ -74,3 +74,42 @@ export async function mergeSales(form: FormData) {
   revalidatePath("/admin/sales", "layout");
   redirect("/admin/members/transfers?id=" + data);
 }
+
+export type InterviewOption = {
+  id: string; name: string; date: string; time: string; state: "open" | "closed" | "booked";
+};
+
+export async function previewInterviews(from: string, to: string): Promise<InterviewOption[] | null> {
+  const { supabase } = await requireAdmin();
+  if (!uuid.test(from) || !uuid.test(to) || from === to) return null;
+  const { data, error } = await supabase.schema("scheduler").rpc("preview_interview_transfer", {
+    p_from: from, p_to: to,
+  });
+  return error || !Array.isArray(data) ? null : data;
+}
+
+export async function transferInterviews(form: FormData) {
+  const { supabase } = await requireAdmin();
+  const value = (key: string) => String(form.get(key) ?? "").trim();
+  const from = value("from");
+  const to = value("to");
+  const reason = value("reason");
+  const memo = value("memo");
+  const selection = form.getAll("booking").map(item => {
+    const [id, date, time, ...extra] = String(item).split("|");
+    if (extra.length || !/^[1-9]\d{0,18}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !/^\d{2}:\d{2}$/.test(time)) redirect("/admin/members?result=invalid");
+    return { id, date, time };
+  });
+  if (!uuid.test(from) || !uuid.test(to) || from === to || value("confirm") !== "yes" ||
+      !reason || reason.length > 100 || memo.length > 2000 || !selection.length ||
+      selection.length > 1000 || new Set(selection.map(i => i.id)).size !== selection.length)
+    redirect("/admin/members?result=invalid");
+  const { data, error } = await supabase.schema("scheduler").rpc("transfer_interviews", {
+    p_from: from, p_to: to, p_selection: selection, p_reason: reason, p_memo: memo || null,
+  });
+  if (error || !data) redirect("/admin/members?result=transferError");
+  revalidatePath("/admin", "layout");
+  revalidatePath("/application");
+  redirect("/admin/members/transfers?id=" + data);
+}

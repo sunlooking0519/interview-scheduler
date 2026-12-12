@@ -22,4 +22,9 @@
 update auth.users set raw_app_meta_data='{"role":"instructor"}' where id='00000000-0000-4000-8000-000000000002';
 \ir sales-work-transfer.sql
 \ir sales-merge.sql
+\ir interview-transfer-fixture.sql
+\ir ../supabase/instructor-private-interviews-migration.sql
+\ir ../supabase/interview-work-transfer-migration.sql
+\ir ../supabase/interview-work-transfer-migration.sql
 \ir transfer-verification.sql
+\ir interview-work-transfer.sql

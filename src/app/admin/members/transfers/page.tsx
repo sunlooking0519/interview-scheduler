@@ -6,6 +6,9 @@ const path = "/admin/members/transfers";
 const pageSize = 20;
 const date = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "medium", timeStyle: "short" });
 const failures: Record<string, string> = {
+  SLOT_CLOSED: "인수자의 미개방 시간이 있어 전체 이관을 취소했습니다.",
+  SLOT_BOOKED: "이미 예약된 시간이 있어 전체 이관을 취소했습니다.",
+  INTERVIEW_CHANGED: "예약 상태·담당자·시간이 바뀌었거나 시작 시간이 지났습니다. 다시 확인하세요.",
   MERGE_FAILED: "병합을 취소했습니다. 연결된 자료와 이관 내역을 확인해 주세요.",
   DUPLICATE_ORGANIZATION: "인수자에게 동명 기관이 있어 전체 이관을 중단했습니다.",
   ASSIGNMENT_CHANGED: "기존 담당자가 변경되었습니다. 대상을 다시 선택하세요.",

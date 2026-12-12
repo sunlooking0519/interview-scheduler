@@ -2489,3 +2489,32 @@ test("transfer details distinguish current ownership, later changes and unavaila
   row.status = "failed";
   assert.doesNotMatch(await render(), /현재 배정/);
 });
+
+test("interview handover checks confirmation and sends only the displayed reservation and slot", async () => {
+  const calls = [];
+  const { previewInterviews, transferInterviews } = load("src/app/admin/members/transfer-action.ts", {
+    "next/navigation": { redirect }, "next/cache": { revalidatePath() {} },
+    "@/server/admin-auth": { requireAdmin: async () => ({ supabase: { schema: () => ({
+      rpc: async (name, args) => {
+        calls.push({ name, args });
+        return { data: name === "preview_interview_transfer" ? [] : "receipt" };
+      },
+    }) } }) },
+  });
+  const from = "00000000-0000-4000-8000-000000000001";
+  const to = "00000000-0000-4000-8000-000000000002";
+  assert.equal(await previewInterviews(from, from), null);
+  await previewInterviews(from, to);
+  const form = new FormData();
+  const booking = "9007199254740993|2099-01-01|10:00";
+  for (const [name, value] of Object.entries({ from, to, booking, reason: "퇴사" })) form.set(name, value);
+  await assert.rejects(transferInterviews(form), /result=invalid/);
+  form.set("confirm", "yes");
+  form.append("booking", booking);
+  await assert.rejects(transferInterviews(form), /result=invalid/);
+  form.set("booking", booking);
+  await assert.rejects(transferInterviews(form), /transfers\?id=receipt/);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].name, "transfer_interviews");
+  assert.deepEqual({ ...calls[1].args.p_selection[0] }, { id: "9007199254740993", date: "2099-01-01", time: "10:00" });
+});

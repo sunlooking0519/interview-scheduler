@@ -1,3 +1,4 @@
+import { InterviewTransfer } from "./interview-transfer";
 import { WorkTransfer } from "./work-transfer";
 import Link from "next/link";
 import { requireAdmin } from "@/server/admin-auth";
@@ -8,7 +9,6 @@ import { SalesExportDialog } from "@/features/admin/components/sales-export-dial
 import { SchoolExportDialog } from "@/features/admin/components/school-export-dialog";
 import { ManagerSchoolActivity, type ManagerSchoolActivityRow } from "@/features/admin/components/manager-school-activity";
 import { groupSchoolActivitiesByRecorder } from "@/features/admin/school-activity-model";
-import { koreaToday } from "@/features/booking/dates";
 import { setInstructorAccess } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -66,7 +66,9 @@ function TeacherList({ teachers }: { teachers: HiredTeacher[] }) {
 }
 
 function ManagerInterviewList({ interviews }: { interviews: ManagerInterview[] }) {
-  const upcoming = interviews.filter((interview) => interview.status === "confirmed" && !interview.hired_at && interview.interview_date >= koreaToday()).length;
+  const now = new Date();
+  const upcoming = interviews.filter(i => i.status === "confirmed" && !i.hired_at &&
+    new Date(`${i.interview_date}T${i.interview_time}+09:00`) > now).length;
   return <div className="mt-4 border-t border-indigo-100 pt-3">
     <p className="text-sm font-bold text-slate-900">면접 현황 · 예정 {upcoming}건</p>
     <details className="mt-2">
@@ -125,10 +127,19 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
   const hiresTask = supabase.schema("scheduler").from("interviews")
     .select("id,name,email,phone,interview_date,hired_at,hired_by")
     .not("hired_at", "is", null).order("hired_at", { ascending: false }).limit(1000);
-  const managerInterviewsTask = supabase.schema("scheduler").from("interviews")
-    .select("id,owner_id,name,phone,interview_date,interview_time,status,hired_at")
-    .not("owner_id", "is", null)
-    .order("interview_date", { ascending: false }).order("interview_time", { ascending: false }).limit(1000);
+  const managerInterviewsTask = (async () => {
+    const rows: ManagerInterview[] = [];
+    for (;;) {
+      const { data, error, count } = await supabase.schema("scheduler").from("interviews")
+        .select("id,owner_id,name,phone,interview_date,interview_time,status,hired_at", { count: "exact" })
+        .not("owner_id", "is", null)
+        .order("interview_date", { ascending: false }).order("interview_time", { ascending: false })
+        .order("id").range(rows.length, rows.length + 999);
+      if (error) return { data: [], error };
+      rows.push(...(data ?? []));
+      if (!data?.length || (count !== null && rows.length >= count)) return { data: rows, error: null };
+    }
+  })();
   const readinessTask = supabase.schema("scheduler").rpc("sales_transfer_ready");
   const salesTask = loadSalesOrganizationData(supabase);
   const schoolsTask = (async () => {
@@ -207,6 +218,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       {manager.statusChangedAt && <p className="mt-2 text-xs text-slate-600">상태 변경 {dateLabel(manager.statusChangedAt)} · 처리자 {operators.get(manager.statusChangedBy ?? "") || "관리자"}</p>}
       {selected !== "instructor" && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">접근 차단 중 · 아래 배정 학교와 영업기관, 예정 면접의 인계 여부를 확인하세요.</p>}
       <StatusControls account={manager} />
+      <InterviewTransfer from={{ id: manager.id, name: manager.name || manager.email }} targets={recipients.filter(t => t.id !== manager.id)} />
       {readiness.data === true && !salesError && sales.length > 0 && <WorkTransfer kind="sales"
         key={"sales" + sales.map(o => o.id).join()}
         from={{ id: manager.id, name: manager.name || manager.email }}
