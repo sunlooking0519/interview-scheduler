@@ -2461,3 +2461,31 @@ test("sales merge requires a separate confirmation, both choices and the preview
   assert.equal(calls[1].args.p_target, form.get("target"));
   assert.equal(calls[1].args.p_version, pair.version);
 });
+
+test("transfer details distinguish current ownership, later changes and unavailable checks", async () => {
+  const row = { id: "receipt", transferred_at: "2026-12-12T00:00:00Z", status: "completed", item_count: 2 };
+  let report = { expected: 2, recorded: 2, matched: 2, changed: 0, missing: 0, merged: 1, active: true };
+  const db = {
+    from: table => ({ select: () => ({ eq: () => table === "work_transfers" ? { data: [row] } :
+      { order: () => ({ order: () => ({ range: () => ({ data: [], count: 2 }) }) }) } }) }),
+    rpc: async (name, args) => {
+      assert.equal(name, "verify_work_transfer");
+      assert.equal(args.p_id, row.id);
+      return report ? { data: report } : { error: true };
+    },
+  };
+  const { default: Page } = load("src/app/admin/members/transfers/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" },
+    "@/server/admin-auth": { requireAdmin: async () => ({ supabase: { schema: () => db } }) },
+  });
+  const render = async () => renderToStaticMarkup(await Page({ searchParams: Promise.resolve({ id: row.id }) }));
+  assert.match(await render(), /인수자와 모두 일치/);
+  report = { ...report, matched: 1, changed: 1 };
+  assert.match(await render(), /확인 필요/);
+  report = { ...report, matched: 2, changed: 0, active: false };
+  assert.match(await render(), /비활성 또는 접근 제한/);
+  report = null;
+  assert.match(await render(), /현재 배정을 확인할 수 없습니다/);
+  row.status = "failed";
+  assert.doesNotMatch(await render(), /현재 배정/);
+});

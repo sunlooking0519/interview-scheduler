@@ -13,6 +13,33 @@ const failures: Record<string, string> = {
 };
 const types: Record<string, string> = { school: "학교", sales_organization: "영업기관", interview: "면접" };
 
+type Verification = {
+  expected: number; recorded: number; matched: number; changed: number;
+  missing: number; merged: number; active: boolean;
+};
+
+function VerificationPanel({ report }: { report: Verification | null }) {
+  if (!report) return <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+    현재 배정을 확인할 수 없습니다. 이관 기록은 아래에서 확인하세요.
+  </p>;
+  const matches = report.expected === report.recorded && report.recorded === report.matched;
+  const ok = matches && report.active;
+  return <section className={`rounded-xl p-4 ${ok ? "bg-emerald-50 text-emerald-950" : "bg-amber-50 text-amber-950"}`}>
+    <h3 className="font-semibold">현재 배정 확인 · {ok ? "인수자와 모두 일치" : "확인 필요"}</h3>
+    <p className="mt-1 text-sm">인수자 계정 {report.active ? "활동 중" : "비활성 또는 접근 제한"}</p>
+    <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {([["이관 당시", report.expected], ["인수자 일치", report.matched],
+         ["변경·미배정", report.changed], ["대상 없음", report.missing]] as const).map(([label, count]) =>
+        <div className="rounded-lg bg-white/75 p-3" key={label}>
+          <dt className="text-xs">{label}</dt><dd className="mt-1 text-lg font-bold">{count}건</dd>
+        </div>)}
+    </dl>
+    {report.merged > 0 && <p className="mt-2 text-sm">병합된 기관은 인수자에게 남은 기관을 기준으로 확인했습니다.</p>}
+    {report.recorded !== report.expected && <p role="alert">이관 당시 건수와 상세 기록 수가 다릅니다.</p>}
+    {!matches && <p className="mt-2 text-sm">이관 이후 재배정, 병합 또는 삭제된 대상이 있는지 확인하세요.</p>}
+  </section>;
+}
+
 function HistoryError() {
   return <p role="alert" className="rounded-xl bg-amber-50 p-4 text-amber-900">
     이관 내역을 불러오지 못했습니다. 조회 권한과 work-transfer-history-migration.sql 적용 여부를 확인하세요.
@@ -44,6 +71,9 @@ export default async function TransfersPage({ searchParams }: {
     .select("entity_type,entity_id,entity_name", { count: "exact" }).eq("transfer_id", id)
     .order("entity_type").order("entity_id").range(start, start + pageSize - 1) : null;
 
+  const verification = id && history.data?.[0]?.status === "completed"
+    ? await db.rpc("verify_work_transfer", { p_id: id }) : null;
+
   return <div className="mx-auto max-w-4xl space-y-5">
     <Link className="text-sm font-semibold text-indigo-700" href={id ? path : "/admin/members"}>
       ← {id ? "이관 내역" : "강사 관리"}
@@ -61,6 +91,7 @@ export default async function TransfersPage({ searchParams }: {
         {row.retry_of && <Link className="block text-sm text-indigo-700 underline" href={path + "?id=" + row.retry_of}>이전 실패 내역 보기</Link>}
         {id ? <>
           <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-sm">{row.memo || "인수인계 메모 없음"}</p>
+          {verification && <VerificationPanel report={verification.error ? null : verification.data} />}
           <h3 className="font-semibold">이관 대상 {row.item_count}건</h3>
           {items?.error ? <HistoryError /> : <ul className="divide-y divide-slate-100">
             {items?.data?.map(item => <li key={item.entity_type + item.entity_id} className="py-3 text-sm">
