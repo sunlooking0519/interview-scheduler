@@ -26,9 +26,9 @@ export async function loadSalesOrganizationData(supabase: Supabase, ownerUserId?
   let hasWorkspace = true;
   for (let offset = 0; ; offset += 1000) {
     let query = db.from("sales_organizations")
-      .select(`id,name,region,created_by,created_at,updated_at,next_contact_id${hasWorkspace ? ",workspace_id,stage" : ""}`)
+      .select(`id,name,region,created_by,created_at,updated_at,next_contact_id${hasWorkspace ? ",workspace_id,stage,sales_workspaces!inner(owner_user_id)" : ""}`)
       .order("updated_at", { ascending: false }).order("id").range(offset, offset + 999);
-    if (ownerUserId) query = query.eq("created_by", ownerUserId);
+    if (ownerUserId) query = query.eq(hasWorkspace ? "sales_workspaces.owner_user_id" : "created_by", ownerUserId);
     const result = await query;
     if (result.error && hasWorkspace && ["42703", "PGRST204"].includes(result.error.code)) {
       hasWorkspace = false;

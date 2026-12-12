@@ -1,7 +1,7 @@
 export type StaffAccount = {
   id: string; email: string; name: string; role: string;
   requestedRole: string; createdAt: string;
-  promotionCandidateId?: string;
+  promotionCandidateId?: string; statusChangedAt?: string; statusChangedBy?: string;
 };
 
 export type HiredTeacher = {
@@ -12,7 +12,8 @@ export type HiredTeacher = {
 export function buildInstructorHierarchy(accounts: StaffAccount[], teachers: HiredTeacher[]) {
   const topAdministrators = accounts.filter((account) => ["admin", "super_admin"].includes(account.role));
   const middleManagers = accounts.filter((account) => account.role === "instructor");
-  const requests = accounts.filter((account) => account.requestedRole === "instructor" && account.role !== "instructor" && !["admin", "super_admin"].includes(account.role));
+  const inactiveManagers = accounts.filter(({ role }) => role === "on_leave" || role === "resigned");
+  const requests = accounts.filter((account) => account.requestedRole === "instructor" && ["", "pending"].includes(account.role));
   const topIds = new Set(topAdministrators.map((account) => account.id));
   const teachersByRecruiter = new Map<string, HiredTeacher[]>();
   for (const teacher of teachers) {
@@ -21,7 +22,7 @@ export function buildInstructorHierarchy(accounts: StaffAccount[], teachers: Hir
   }
   const formerManagers = requests.filter((account) => teachersByRecruiter.has(account.id));
   const directHires = teachers.filter((teacher) => teacher.hired_by && topIds.has(teacher.hired_by));
-  const shownRecruiterIds = new Set([...topAdministrators, ...middleManagers, ...formerManagers].map((account) => account.id));
+  const shownRecruiterIds = new Set([...topAdministrators, ...middleManagers, ...inactiveManagers, ...formerManagers].map((account) => account.id));
   const unattributedHires = teachers.filter((teacher) => !teacher.hired_by || !shownRecruiterIds.has(teacher.hired_by));
-  return { topAdministrators, middleManagers, formerManagers, requests, teachersByRecruiter, directHires, unattributedHires };
+  return { topAdministrators, middleManagers, inactiveManagers, formerManagers, requests, teachersByRecruiter, directHires, unattributedHires };
 }

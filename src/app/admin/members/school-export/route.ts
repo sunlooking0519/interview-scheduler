@@ -26,8 +26,8 @@ export async function POST(request: Request) {
   const managerId = input.managerId;
   const columns = input.columns as SchoolExportColumn[];
   const account = await createServiceClient().auth.admin.getUserById(managerId);
-  if (account.error || account.data.user?.app_metadata.role !== "instructor")
-    return Response.json({ error: "승인된 중간관리자를 찾지 못했습니다." }, { status: 404 });
+  if (account.error || !["instructor", "on_leave", "resigned"].includes(account.data.user?.app_metadata.role))
+    return Response.json({ error: "강사 계정을 찾지 못했습니다." }, { status: 404 });
 
   const db = supabase.schema("scheduler");
   const schools: SchoolExportRecord[] = [];

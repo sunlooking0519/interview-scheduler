@@ -45,7 +45,7 @@ export async function POST(request: Request) {
     const activityAt = data.activities.filter((activity) => activity.organization_id === organization.id)
       .map((activity) => activity.edited_at && activity.edited_at > activity.created_at ? activity.edited_at : activity.created_at).sort().at(-1) ?? null;
     return [organization.id, {
-      ownerId: organization.created_by ?? "", name: organization.name, updatedAt: organization.updated_at, activityAt,
+      ownerId: organization.sales_workspaces?.owner_user_id ?? organization.created_by ?? "", name: organization.name, updatedAt: organization.updated_at, activityAt,
       values: Object.fromEntries(columns.map((column, position) => [column, exported[index]?.[position] instanceof Date
         ? (exported[index][position] as Date).toISOString().slice(0, 10) : String(exported[index]?.[position] ?? "")])) as Partial<Record<SalesExportColumn, string>>,
       contacts: people.map((person) => ({ id: person.id, name: person.name, phone: person.phone ?? "", mobile: person.mobile ?? "", email: person.email ?? "" })),

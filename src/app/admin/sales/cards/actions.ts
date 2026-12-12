@@ -17,11 +17,9 @@ export async function deleteBusinessCard(_previous: DeleteCardState, formData: F
   if (cardError || !card) return { deleted: false, error: "명함을 찾지 못했습니다. 목록을 새로고침해 주세요.", photoWarning: "" };
 
   const { data: organization, error: organizationError } = await db.from("sales_organizations")
-    .select("created_by").eq("id", card.organization_id).maybeSingle();
+    .select("sales_workspaces!inner(owner_user_id)").eq("sales_workspaces.owner_user_id", user.id).eq("id", card.organization_id).maybeSingle();
   if (organizationError || !organization) return { deleted: false, error: "명함의 기관 정보를 확인하지 못했습니다.", photoWarning: "" };
-  if (organization.created_by !== user.id) {
-    return { deleted: false, error: "본인 작업공간에 등록된 명함만 삭제할 수 있습니다.", photoWarning: "" };
-  }
+
 
   const { data: deleted, error: deleteError } = await db.from("sales_business_cards")
     .delete().eq("id", card.id).eq("organization_id", card.organization_id).select("id").maybeSingle();

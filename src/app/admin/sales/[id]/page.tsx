@@ -28,7 +28,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
   const { user, supabase } = await requireSalesStaff();
   const db = supabase.schema("scheduler");
   const [{ data: organization, error: organizationError }, contactsResult, meetingsResult, proposalsResult, cardsResult, activitiesResult] = await Promise.all([
-    db.from("sales_organizations").select("*").eq("id", id).maybeSingle(),
+    db.from("sales_organizations").select("*,sales_workspaces!inner(owner_user_id)").eq("id", id).maybeSingle(),
     db.from("sales_contacts").select("*").eq("organization_id", id).order("created_at", { ascending: false }),
     db.from("sales_meetings").select("*").eq("organization_id", id).order("starts_at", { ascending: false }),
     db.from("sales_proposals").select("*").eq("organization_id", id).order("updated_at", { ascending: false }),
@@ -50,7 +50,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
   const editingEnabled = !revisionsResult.error && activities.every((activity) => typeof activity.edit_version === "number");
   const versionResults = await Promise.all(proposals.map((proposal) => db.from("sales_proposal_versions").select("id,revision_number,title,created_at").eq("proposal_id", proposal.id).order("revision_number", { ascending: false }).limit(20)));
   const signedCards = await Promise.all(cards.map(async (businessCard) => ({ ...businessCard, url: (await supabase.storage.from("sales-cards").createSignedUrl(businessCard.image_path, 60 * 5)).data?.signedUrl ?? "" })));
-  const canDeleteOrganization = organization.created_by === user.id && !loadError;
+  const canDeleteOrganization = organization.sales_workspaces.owner_user_id === user.id && !loadError;
   const nextActionAt = organization.next_action_at ? displayDate(organization.next_action_at) : "날짜 미정";
   const interestTags = Array.isArray(organization.interest_tags) ? organization.interest_tags : [];
   const lastFollowUpRound = Number(organization.last_follow_up_round ?? 0);
@@ -102,7 +102,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
       </section>
 
       <section className={card}>
-        <SalesActivityTimeline activities={activities} contacts={contacts.map((contact) => ({ id: contact.id, name: contact.name }))} revisions={revisionsResult.data ?? []} editingEnabled={editingEnabled} canDelete={organization.created_by === user.id && !loadError} />
+        <SalesActivityTimeline activities={activities} contacts={contacts.map((contact) => ({ id: contact.id, name: contact.name }))} revisions={revisionsResult.data ?? []} editingEnabled={editingEnabled} canDelete={organization.sales_workspaces.owner_user_id === user.id && !loadError} />
       </section>
     </div>
 

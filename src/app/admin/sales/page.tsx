@@ -74,8 +74,8 @@ export default async function SalesPage({ searchParams }: {
     />;
   }
   const { data, error } = await db.from("sales_organizations")
-    .select("id,name,kind,stage,priority,region,address,next_action,next_action_type,next_action_at,next_contact_id,last_contact_at,last_follow_up_round,follow_up_status,updated_at")
-    .eq("created_by", user.id)
+    .select("id,name,kind,stage,priority,region,address,next_action,next_action_type,next_action_at,next_contact_id,last_contact_at,last_follow_up_round,follow_up_status,updated_at,sales_workspaces!inner(owner_user_id)")
+    .eq("sales_workspaces.owner_user_id", user.id)
     .order("updated_at", { ascending: false }).limit(300);
   const organizations = (data ?? []) as Organization[];
   const ids = organizations.map((organization) => organization.id);

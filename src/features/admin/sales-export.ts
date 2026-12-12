@@ -34,7 +34,7 @@ export function salesExportIdentities(organizations: SalesOrganizationListRow[],
     ids.set(contact.organization_id, group);
   }
   return filterSalesOrganizationList(organizations, names, filters).map((organization) => ({
-    organizationId: organization.id, ownerId: organization.created_by ?? "", contactIds: ids.get(organization.id) ?? [],
+    organizationId: organization.id, ownerId: organization.sales_workspaces?.owner_user_id ?? organization.created_by ?? "", contactIds: ids.get(organization.id) ?? [],
   }));
 }
 

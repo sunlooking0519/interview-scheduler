@@ -45,7 +45,7 @@ export default async function SchoolsPage({ searchParams }: {
         if (error) throw error;
         for (const account of data.users) {
           const role = String(account.app_metadata.role ?? "");
-          if (!["admin", "super_admin", "instructor"].includes(role)) continue;
+          if (!["admin", "super_admin", "instructor", "on_leave", "resigned"].includes(role)) continue;
           const person = { id: account.id, name: String(account.user_metadata.full_name ?? "") || account.email || "관리자", email: account.email ?? "" };
           allAccounts.push(person);
           if (role === "instructor") assignees.push(person);

@@ -25,14 +25,13 @@ export async function getSalesOrganizationDeletionPreview(id: string, name: stri
     console.warn("sales deletion preview received invalid organization id", { id, name });
     if (!name || name.length > 200) return { preview: null, error: "기관을 확인해 주세요." };
     const { data: matches, error: lookupError } = await db.from("sales_organizations")
-      .select("id").eq("created_by", user.id).eq("name", name).limit(2);
+      .select("id,sales_workspaces!inner(owner_user_id)").eq("sales_workspaces.owner_user_id", user.id).eq("name", name).limit(2);
     if (lookupError || matches?.length !== 1) return { preview: null, error: "기관을 하나로 특정하지 못했습니다. 기관 상세에서 다시 시도해 주세요." };
     organizationId = matches[0].id;
   }
   const { data: owner, error: ownerError } = await db.from("sales_organizations")
-    .select("created_by").eq("id", organizationId).maybeSingle();
+    .select("sales_workspaces!inner(owner_user_id)").eq("sales_workspaces.owner_user_id", user.id).eq("id", organizationId).maybeSingle();
   if (ownerError || !owner) return { preview: null, error: "기관을 찾지 못했습니다." };
-  if (owner.created_by !== user.id) return { preview: null, error: "본인 소유 기관만 삭제할 수 있습니다." };
   const { data, error } = await db.rpc("preview_sales_organization_deletion", { p_organization_id: organizationId });
   if (error || !data) return { preview: null, error: "삭제 영향을 불러오지 못했습니다. 삭제 SQL 적용 여부를 확인해 주세요." };
   const details = data as Omit<OrganizationDeletionPreview, "id" | "cardImages">;
@@ -64,9 +63,8 @@ export async function deleteSalesOrganization(
   const { user, supabase } = await requireSalesStaff();
   const db = supabase.schema("scheduler");
   const { data: organization, error: ownerError } = await db.from("sales_organizations")
-    .select("name,created_by").eq("id", id).maybeSingle();
+    .select("name,sales_workspaces!inner(owner_user_id)").eq("sales_workspaces.owner_user_id", user.id).eq("id", id).maybeSingle();
   if (ownerError || !organization) return failure("기관을 찾지 못했습니다. 목록을 새로고침해 주세요.");
-  if (organization.created_by !== user.id) return failure("본인 소유 기관만 삭제할 수 있습니다.");
   if (organization.name !== confirmedName) return failure("기관명을 정확히 입력해 주세요.");
 
   const { data, error } = await db.rpc("delete_sales_organization", {

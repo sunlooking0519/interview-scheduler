@@ -18,8 +18,8 @@ export async function deleteSalesActivity(_previous: DeleteActivityState, formDa
     .select("organization_id").eq("id", id).maybeSingle();
   if (activityError || !activity) return { deleted: false, error: "활동을 찾지 못했습니다. 화면을 새로고침해 주세요." };
   const { data: organization, error: ownerError } = await db.from("sales_organizations")
-    .select("created_by").eq("id", activity.organization_id).maybeSingle();
-  if (ownerError || !organization || organization.created_by !== user.id)
+    .select("sales_workspaces!inner(owner_user_id)").eq("sales_workspaces.owner_user_id", user.id).eq("id", activity.organization_id).maybeSingle();
+  if (ownerError || !organization)
     return { deleted: false, error: "본인 기관의 활동만 삭제할 수 있습니다." };
 
   const { error } = await db.rpc("delete_sales_activity", { p_activity_id: id, p_expected_version: version });

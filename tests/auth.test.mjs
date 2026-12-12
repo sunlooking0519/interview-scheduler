@@ -2313,3 +2313,120 @@ test("proxy preserves refreshed cookies on allowed and denied requests without a
     else process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = oldKey;
   }
 });
+
+test("instructor leave, resignation and return require confirmation and current role", async () => {
+  const id = "11111111-1111-4111-8111-111111111111";
+  const target = { id, app_metadata: { role: "instructor", promotion_candidate_id: "7" }, user_metadata: { requested_role: "instructor" } };
+  const writes = [];
+  const { setInstructorAccess } = load("src/app/admin/members/actions.ts", {
+    "next/navigation": { redirect }, "next/cache": { revalidatePath() {} },
+    "@/server/admin-auth": { requireAdmin: async () => ({ user: admin }) },
+    "../../../../lib/supabase/service": { createServiceClient: () => ({ auth: { admin: {
+      getUserById: async () => ({ data: { user: target }, error: null }),
+      updateUserById: async (userId, attrs) => {
+        assert.equal(userId, id);
+        writes.push(attrs);
+        Object.assign(target.app_metadata, attrs.app_metadata);
+        return { error: null };
+      },
+    } } }) },
+  });
+  const form = new FormData();
+  form.set("id", id);
+  form.set("action", "leave");
+  form.set("expectedRole", "instructor");
+  await assert.rejects(setInstructorAccess(form), /result=invalid/);
+  form.set("confirmed", "yes");
+  await assert.rejects(setInstructorAccess(form), /result=on_leave/);
+  assert.equal(writes[0].ban_duration, "876000h");
+  form.set("action", "resign");
+  await assert.rejects(setInstructorAccess(form), /result=invalid/);
+  form.set("expectedRole", "on_leave");
+  await assert.rejects(setInstructorAccess(form), /result=resigned/);
+  assert.equal(target.app_metadata.resigned_by, admin.id);
+  assert.ok(Date.parse(target.app_metadata.resigned_at));
+  form.set("expectedRole", "resigned");
+  for (const action of ["approve", "leave", "revoke", "resign"]) {
+    form.set("action", action);
+    await assert.rejects(setInstructorAccess(form), /result=invalid/);
+  }
+  form.set("action", "restore");
+  await assert.rejects(setInstructorAccess(form), /result=restored/);
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2].ban_duration, "none");
+  assert.equal(target.app_metadata.role, "instructor");
+  assert.equal(target.app_metadata.resigned_by, admin.id);
+});
+
+test("inactive instructors remain attributed without access or pending approval", () => {
+  const { buildInstructorHierarchy } = load("src/features/admin/instructor-hierarchy.ts", {});
+  const { isInterviewStaff, isSalesStaff } = load("lib/supabase/admin-role.ts", {});
+  const accounts = ["on_leave", "resigned"].map(role => ({ role, id: role, requestedRole: "instructor" }));
+  const hierarchy = buildInstructorHierarchy(accounts, accounts.map(({ id }) => ({ hired_by: id })));
+  assert.equal(hierarchy.inactiveManagers.length, 2);
+  assert.equal(hierarchy.requests.length + hierarchy.middleManagers.length + hierarchy.unattributedHires.length, 0);
+  for (const account of accounts) {
+    assert.equal(hierarchy.teachersByRecruiter.get(account.id).length, 1);
+    assert.equal(isInterviewStaff({ app_metadata: account }), false);
+    assert.equal(isSalesStaff({ app_metadata: account }), false);
+  }
+});
+
+test("school transfer requires review and forwards only the selected schools to the admin RPC", async () => {
+  const calls = [];
+  const { transferSchools } = load("src/app/admin/members/transfer-action.ts", {
+    "next/navigation": { redirect }, "next/cache": { revalidatePath() {} },
+    "@/server/admin-auth": { requireAdmin: async () => ({ supabase: { schema: (schema) => ({
+      rpc: async (name, args) => { calls.push({ schema, name, args }); return { data: "receipt" }; },
+    }) } }) },
+  });
+  const form = new FormData();
+  const school = "00000000-0000-4000-8000-000000000003";
+  form.set("from", "00000000-0000-4000-8000-000000000001");
+  form.set("to", "00000000-0000-4000-8000-000000000002");
+  form.set("reason", " 퇴사 ");
+  form.set("school", school);
+  await assert.rejects(transferSchools(form), /result=invalid/);
+  form.set("confirm", "yes");
+  form.append("school", school);
+  await assert.rejects(transferSchools(form), /result=invalid/);
+  assert.equal(calls.length, 0);
+  form.set("school", school);
+  await assert.rejects(transferSchools(form), /transfers\?id=receipt/);
+  assert.equal(calls[0].schema, "scheduler");
+  assert.equal(calls[0].name, "transfer_schools");
+  assert.deepEqual(Array.from(calls[0].args.p_school_ids), [school]);
+  assert.equal(calls[0].args.p_reason, "퇴사");
+});
+
+test("sales transfer sends the reviewed organization IDs to the administrator RPC", async () => {
+  const calls = [];
+  const { transferSales } = load("src/app/admin/members/transfer-action.ts", {
+    "next/navigation": { redirect }, "next/cache": { revalidatePath() {} },
+    "@/server/admin-auth": { requireAdmin: async () => ({ supabase: { schema: () => ({
+      rpc: async (name, args) => { calls.push({ name, args }); return { data: "result" }; },
+    }) } }) },
+  });
+  const form = new FormData();
+  form.set("from", "00000000-0000-4000-8000-000000000001");
+  form.set("to", "00000000-0000-4000-8000-000000000002");
+  form.set("reason", "퇴사");
+  form.set("confirm", "yes");
+  form.set("school", "00000000-0000-4000-8000-000000000003");
+  await assert.rejects(transferSales(form), /result=invalid/);
+  assert.equal(calls.length, 0);
+  form.set("sales", "00000000-0000-4000-8000-000000000004");
+  await assert.rejects(transferSales(form), /transfers\?id=result/);
+  assert.equal(calls[0].name, "transfer_sales_organizations");
+  assert.deepEqual(Array.from(calls[0].args.p_organization_ids), [form.get("sales")]);
+});
+
+test("sales export identifies the current workspace owner after a transfer", () => {
+  const { salesExportIdentities } = load("src/features/admin/sales-export.ts", {
+    "./sales-organization-list": { organizationCategoryOptions: [], filterSalesOrganizationList: rows => rows },
+    "./sales-follow-up": {},
+  });
+  const [row] = salesExportIdentities([{ id: "org", created_by: "original",
+    sales_workspaces: { owner_user_id: "recipient" } }], [], {});
+  assert.equal(row.ownerId, "recipient");
+});

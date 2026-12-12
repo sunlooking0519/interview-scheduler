@@ -20,7 +20,7 @@ type BusinessCard = {
   sales_organizations: Organization;
 };
 
-type Organization = { id: string; name: string; region: string | null; created_by: string };
+type Organization = { id: string; name: string; region: string | null; sales_workspaces: { owner_user_id: string } };
 type Contact = { id: string; name: string; title: string | null; email: string | null; phone: string | null; mobile: string | null };
 
 const fieldLabels: Record<string, string> = {
@@ -51,8 +51,8 @@ export default async function BusinessCardsPage({ searchParams }: {
   const { user, supabase } = await requireSalesStaff();
   const db = supabase.schema("scheduler");
   const cardsResult = await db.from("sales_business_cards")
-    .select("id,organization_id,contact_id,image_path,ocr_text,ocr_fields,created_at,sales_organizations!inner(id,name,region,created_by)")
-    .eq("sales_organizations.created_by", user.id)
+    .select("id,organization_id,contact_id,image_path,ocr_text,ocr_fields,created_at,sales_organizations!inner(id,name,region,sales_workspaces!inner(owner_user_id))")
+    .eq("sales_organizations.sales_workspaces.owner_user_id", user.id)
     .order("created_at", { ascending: false })
     .limit(300);
   const cards: BusinessCard[] = ((cardsResult.data ?? []) as unknown as
@@ -139,7 +139,7 @@ export default async function BusinessCardsPage({ searchParams }: {
             <CardVisitDialog cardId={businessCard.id} contactId={businessCard.contact_id} organization={organization?.name || textField(fields, "organization") || "기관명 미확인"} contact={contact?.name || textField(fields, "name") || "담당자 미확인"} region={organization?.region ?? ""} today={koreaDateKey(new Date())} recorded={recorded} />
             {organization && <div className="mt-3 flex flex-wrap items-center gap-2">
               <Link href={`/admin/sales/${organization.id}`} className="inline-flex rounded-lg border border-indigo-200 px-3 py-2 text-sm font-bold text-indigo-700">기관 상세 보기</Link>
-              {organization.created_by === user.id && <DeleteBusinessCardDialog cardId={businessCard.id} organization={organization.name} contact={contact?.name || textField(fields, "name") || "담당자 미확인"} />}
+              {organization.sales_workspaces.owner_user_id === user.id && <DeleteBusinessCardDialog cardId={businessCard.id} organization={organization.name} contact={contact?.name || textField(fields, "name") || "담당자 미확인"} />}
             </div>}
           </div>
         </article>;

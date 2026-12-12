@@ -1,7 +1,7 @@
 import { koreaDateKey } from "./sales-follow-up";
 import { isAutomaticSalesSummary } from "./sales-contact-state";
 
-export type SalesOrganizationRow = { id: string; name: string; region: string | null; created_by?: string; created_at?: string; updated_at: string; next_contact_id?: string | null; workspace_id?: string; stage?: string };
+export type SalesOrganizationRow = { id: string; name: string; region: string | null; created_by?: string; sales_workspaces?: { owner_user_id: string }; created_at?: string; updated_at: string; next_contact_id?: string | null; workspace_id?: string; stage?: string };
 export type SalesBusinessCardDate = { organization_id: string; created_at: string };
 export type SalesStatusActivity = {
   organization_id: string;
