@@ -82,6 +82,7 @@ export default async function TransfersPage({ searchParams }: {
       ← {id ? "이관 내역" : "강사 관리"}
     </Link>
     <h1 className="text-2xl font-bold">업무 이관 {id ? "상세" : "내역"}</h1>
+    <Link className="text-sm font-bold text-indigo-700" href="/admin/proposals/stats">담당자별 제안서 후속 업무 확인 →</Link>
     {history.error ? <HistoryError /> : !history.data.length ?
       <p className="rounded-xl bg-slate-50 p-6">{id ? "해당 이관 내역을 찾을 수 없습니다." : "표시할 이관 내역이 없습니다."}</p>
       : history.data.map(row => <article key={row.id} className="space-y-3 break-words rounded-2xl border border-slate-200 bg-white p-5">

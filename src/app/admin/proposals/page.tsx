@@ -62,6 +62,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/history">발송 내역 →</Link>
       <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
       <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/follow-up">회신 및 후속 영업 →</Link>
+      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/stats">발송 통계 →</Link>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">

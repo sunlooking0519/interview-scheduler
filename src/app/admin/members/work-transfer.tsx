@@ -64,6 +64,7 @@ export function WorkTransfer({ kind, from, targets, rows }: { kind: "sales" | "s
 
   return <details className="mt-3 rounded-xl border border-indigo-200 bg-white p-3 text-sm">
     <summary className="cursor-pointer font-bold text-indigo-800">{label} 업무 이관 · 배정 {rows.length}곳</summary>
+    <p className="mt-2 text-sm text-slate-600">제안서 발송 내역과 후속 연락일, 공유 메모도 새 담당자가 이어받습니다. 기존 발송자 실적은 유지됩니다.</p>
     {!targets.length ? <p className="mt-3">인계받을 활동 중인 강사가 없습니다.</p> :
       preview && target && pairs.length ? <div>
         <p className="mt-3">{from.name} → {target.name} · 선택 {selected.length}곳 · 중복 제외 시 {selected.length - pairs.length}곳</p>
