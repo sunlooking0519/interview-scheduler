@@ -2430,3 +2430,34 @@ test("sales export identifies the current workspace owner after a transfer", () 
     sales_workspaces: { owner_user_id: "recipient" } }], [], {});
   assert.equal(row.ownerId, "recipient");
 });
+
+test("sales merge requires a separate confirmation, both choices and the preview version", async () => {
+  const calls = [];
+  const pair = { version: "a".repeat(32) };
+  const { previewSales, mergeSales } = load("src/app/admin/members/transfer-action.ts", {
+    "next/navigation": { redirect }, "next/cache": { revalidatePath() {} },
+    "@/server/admin-auth": { requireAdmin: async () => ({ supabase: { schema: () => ({
+      rpc: async (name, args) => {
+        calls.push({ name, args });
+        return { data: name === "preview_sales_conflicts" ? [pair] : "receipt" };
+      },
+    }) } }) },
+  });
+  const form = new FormData();
+  ["from","to","source","target"].forEach((name, i) => form.set(name, "00000000-0000-4000-8000-00000000000" + i));
+  assert.equal((await previewSales(form.get("from"), form.get("to"), [form.get("source")]))[0], pair);
+  form.set("reason", "퇴사");
+  form.set("version", pair.version);
+  form.set("status", "target");
+  form.set("schedule", "source");
+  await assert.rejects(mergeSales(form), /result=invalid/);
+  form.set("confirmMerge", "yes");
+  form.set("status", "");
+  await assert.rejects(mergeSales(form), /result=invalid/);
+  assert.equal(calls.length, 1);
+  form.set("status", "target");
+  await assert.rejects(mergeSales(form), /transfers\?id=receipt/);
+  assert.equal(calls[1].name, "merge_sales_pair");
+  assert.equal(calls[1].args.p_target, form.get("target"));
+  assert.equal(calls[1].args.p_version, pair.version);
+});

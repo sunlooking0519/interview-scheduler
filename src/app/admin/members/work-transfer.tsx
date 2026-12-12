@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
-import { transferSchools, transferSales } from "./transfer-action";
+import { SalesConflicts } from "./sales-conflicts";
+import { transferSchools, transferSales, previewSales, type SalesConflict } from "./transfer-action";
 
 type Person = { id: string; name: string };
 type Target = { id: string; name: string; region: string; category: string };
@@ -30,11 +31,29 @@ export function WorkTransfer({ kind, from, targets, rows }: { kind: "sales" | "s
   const [reason, setReason] = useState("");
   const [memo, setMemo] = useState("");
   const [preview, setPreview] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [pairs, setPairs] = useState<SalesConflict[]>([]);
   const target = targets.find(t => t.id === to);
   const visible = rows.filter(s => (!region || area(s) === region) &&
     (!category || s.category === category) && s.name.includes(search.trim()));
   const selected = rows.filter(s => ids.has(s.id));
-  const toggle = (rows: Target[], checked: boolean) => {
+  const review = async () => {
+    if (!sales) return setPreview(true);
+    setChecking(true);
+    setFailed(false);
+    try {
+      const conflicts = await previewSales(from.id, to, selected.map(row => row.id));
+      if (!conflicts) return setFailed(true);
+      setPairs(conflicts);
+      setPreview(true);
+    } catch {
+      setFailed(true);
+    } finally {
+      setChecking(false);
+    }
+  };
+  const toggle = (rows: Pick<Target, "id">[], checked: boolean) => {
     const next = new Set(ids);
     for (const row of rows) {
       if (checked) next.add(row.id);
@@ -46,6 +65,14 @@ export function WorkTransfer({ kind, from, targets, rows }: { kind: "sales" | "s
   return <details className="mt-3 rounded-xl border border-indigo-200 bg-white p-3 text-sm">
     <summary className="cursor-pointer font-bold text-indigo-800">{label} 업무 이관 · 배정 {rows.length}곳</summary>
     {!targets.length ? <p className="mt-3">인계받을 활동 중인 강사가 없습니다.</p> :
+      preview && target && pairs.length ? <div>
+        <p className="mt-3">{from.name} → {target.name} · 선택 {selected.length}곳 · 중복 제외 시 {selected.length - pairs.length}곳</p>
+        <SalesConflicts from={from.id} to={to} pairs={pairs} reason={reason} memo={memo}
+          back={() => setPreview(false)} exclude={() => {
+            toggle(pairs.map(p => p.source), false);
+            setPreview(false);
+          }} />
+      </div> :
       preview && target ? <form action={sales ? transferSales : transferSchools} className="mt-4 space-y-3">
         <h3 className="font-bold">이관 미리보기 · {selected.length}곳</h3>
         <p>{from.name} → {target.name}</p>
@@ -61,7 +88,7 @@ export function WorkTransfer({ kind, from, targets, rows }: { kind: "sales" | "s
         {sales ? <p>명함·연락처·활동 기록·후속 일정을 함께 인계합니다. 최초 등록자와 작성자는 유지됩니다. 같은 이름의 기관이 있으면 전체 이관을 중단합니다.</p> : <p>학교 담당자만 변경됩니다. 기존 상담 기록과 작성자는 유지되며 영업기관과 면접은 이관되지 않습니다.</p>}
         <label className="block"><input type="checkbox" required name="confirm" value="yes" /> 담당자와 {label} {selected.length}곳을 확인했습니다.</label>
         <Confirm label={label} back={() => setPreview(false)} />
-      </form> : <div className="mt-4 space-y-3">
+      </form> : <fieldset disabled={checking} className="mt-4 space-y-3">
         <label className="block">인계받을 강사
           <select className={field} value={to} onChange={e => setTo(e.target.value)}>
             <option value="">강사 선택</option>
@@ -93,7 +120,8 @@ export function WorkTransfer({ kind, from, targets, rows }: { kind: "sales" | "s
         <textarea className={field} aria-label="인수인계 메모" placeholder="인수인계 메모 (선택)" maxLength={2000} value={memo} onChange={e => setMemo(e.target.value)} />
         {selected.length > 5000 && <p role="alert">한 번에 5,000곳까지 선택할 수 있습니다.</p>}
         <button type="button" className={primary} disabled={!target || !reason.trim() || !selected.length || selected.length > 5000}
-          onClick={() => setPreview(true)}>이관 미리보기</button>
-      </div>}
+          onClick={review}>{checking ? "중복 검사 중…" : "이관 미리보기"}</button>
+        {failed && <p role="alert">중복 검사를 완료하지 못했습니다. 담당자와 배정 상태를 새로고침한 뒤 다시 시도하세요.</p>}
+      </fieldset>}
   </details>;
 }

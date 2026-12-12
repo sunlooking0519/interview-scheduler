@@ -37,3 +37,40 @@ async function transfer(form: FormData, kind: "school" | "sales") {
   revalidatePath(kind === "sales" ? "/admin/sales" : "/admin/schools", "layout");
   redirect("/admin/members/transfers?id=" + data);
 }
+
+type Profile = {
+  id: string; name: string; address: string | null; region: string | null;
+  stage: string; status: string; action: string | null; due: string | null;
+};
+export type SalesConflict = { source: Profile; target: Profile; version: string };
+
+export async function previewSales(from: string, to: string, ids: string[]): Promise<SalesConflict[] | null> {
+  const { supabase } = await requireAdmin();
+  if (!Array.isArray(ids) || !ids.length || ids.length > 5000 || from === to ||
+      ![from, to, ...ids].every(id => typeof id === "string" && uuid.test(id))) return null;
+  const { data, error } = await supabase.schema("scheduler").rpc("preview_sales_conflicts", {
+    p_from: from, p_to: to, p_ids: ids,
+  });
+  return error || !Array.isArray(data) ? null : data;
+}
+
+export async function mergeSales(form: FormData) {
+  const { supabase } = await requireAdmin();
+  const value = (name: string) => String(form.get(name) ?? "").trim();
+  const [from, to, source, target] = ["from", "to", "source", "target"].map(value);
+  const version = value("version");
+  const reason = value("reason");
+  const memo = value("memo");
+  if (![from, to, source, target].every(id => uuid.test(id)) || from === to || source === target ||
+      !/^[a-f0-9]{32}$/.test(version) || value("confirmMerge") !== "yes" ||
+      ![value("status"), value("schedule")].every(choice => ["source", "target"].includes(choice)) ||
+      !reason || reason.length > 100 || memo.length > 2000) redirect("/admin/members?result=invalid");
+  const { data, error } = await supabase.schema("scheduler").rpc("merge_sales_pair", {
+    p_from: from, p_to: to, p_source: source, p_target: target, p_version: version,
+    p_status: value("status"), p_schedule: value("schedule"), p_reason: reason, p_memo: memo || null,
+  });
+  if (error || !data) redirect("/admin/members?result=transferError");
+  revalidatePath("/admin/members");
+  revalidatePath("/admin/sales", "layout");
+  redirect("/admin/members/transfers?id=" + data);
+}

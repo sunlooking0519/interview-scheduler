@@ -58,3 +58,13 @@ psql -X -v ON_ERROR_STOP=1 -d sales_transfer_test \
   -f supabase/sales-work-transfer-migration.sql \
   -f tests/sales-work-transfer.sql
 ```
+
+## 동명 영업기관 확인과 병합
+
+5단계 웹 코드를 배포하기 전에 `supabase/sales-merge-migration.sql`을 적용합니다. 새 함수가 필요하므로 웹을 먼저 배포하면 영업기관 미리보기가 중단됩니다. 이 SQL 자체는 영업기관을 병합하지 않습니다.
+
+미리보기는 인수자 작업공간에서 공백과 대소문자를 정규화한 이름이 같은 기관을 찾습니다. 일치 항목은 보류합니다. 다른 기관이면 동명 기관을 제외하거나 이름을 구분하여 다시 선택합니다. 같은 기관이면 양측 상세를 대조하고 유지할 영업 상태와 후속 일정을 각각 선택해 한 쌍만 확정합니다. 나머지 기관은 별도로 이관합니다.
+
+인수자 기관 ID를 유지하고 양측의 기존 기관 정보를 접근 제한된 sales_merge_archive에 보관합니다. 인계자 기관의 연결 자료를 이동한 뒤 원래 기관 행을 삭제합니다. 인계자 기관의 이전 상세 링크는 더 이상 유효하지 않습니다. 기존 활동 변경 이력 트리거가 기관 변경도 기록합니다. 추가 종속 테이블이 발견되면 취소하고 실패 이력을 남깁니다. 화면에서 병합을 되돌릴 수 없습니다.
+
+격리 DB 테스트는 앞 절의 영업 이관 테스트 직후 같은 DB에 `supabase/sales-merge-migration.sql`과 `tests/sales-merge.sql`을 차례로 실행합니다.
