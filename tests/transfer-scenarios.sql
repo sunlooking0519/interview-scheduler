@@ -42,4 +42,5 @@ update auth.users set raw_app_meta_data='{"role":"instructor"}' where id='000000
 \ir proposal-recipients.sql
 alter table scheduler.schools add column if not exists excluded_at timestamptz;
 \ir ../supabase/proposal-dispatch.sql
+\ir ../supabase/proposal-approval-status.sql
 \ir proposal-dispatch.sql

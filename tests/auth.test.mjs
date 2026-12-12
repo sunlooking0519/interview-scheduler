@@ -14,7 +14,7 @@ function load(path, imports) {
   }).outputText;
   const exports = {};
   vm.runInNewContext(code, {
-    exports, FormData, File, Response, console, process, Buffer, URL, URLSearchParams, AbortSignal,
+    exports, crypto, FormData, File, Response, console, process, Buffer, URL, URLSearchParams, AbortSignal,
     createImageBitmap: imports.__createImageBitmap,
     require(name) {
       if (name.endsWith("/admin-role") && name in imports) return {
@@ -2600,6 +2600,7 @@ test("recipient review requires admin and withholds approval controls for blocke
     },
   };
   const { default: Page } = load("src/app/admin/proposals/recipients/page.tsx", {
+    "next/cache": {},
     "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" }, "next/navigation": {},
     "@/server/admin-auth": { requireAdmin: async () => {
       checks++;
@@ -2640,4 +2641,40 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   assert.doesNotMatch(raw, /^(Bcc|Cc):/im);
   assert.match(raw, /Content-Type: application\/pdf/);
   assert.ok(raw.includes(pdf.toString("base64")));
+});
+
+test("proposal badge links to pending reviews only for admins with outstanding work", () => {
+  const base = { "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" } };
+  const badge = load("src/features/admin/components/approval-badge.tsx", {
+    ...base, react: { useState: value => [value], useEffect() {} },
+    "../../../../lib/supabase/client": {},
+  });
+  const { AdminNavigation } = load("src/features/admin/components/admin-navigation.tsx", {
+    ...base, "./approval-badge": badge, "@/app/admin/actions": {}, "next/navigation": { usePathname: () => "/admin" },
+  });
+  const html = (role, pending) => renderToStaticMarkup(AdminNavigation({ role, pending }));
+  assert.match(html("admin", 3), /수신 이메일 승인 대기 3건/);
+  assert.match(html("super_admin", 2), /href="\/admin\/proposals\/recipients"/);
+  assert.doesNotMatch(html("instructor", 3), /승인 대기|제안서 관리/);
+  assert.doesNotMatch(html("admin", 0), /승인 대기/);
+});
+
+test("mixed contact statuses are displayed separately from approved sending choices", async () => {
+  const data = {
+    statuses: ["pending","approved","rejected","blocked"].map(state => ({ state, id: state, email: state + "@example.org" })),
+    files: [{ id: "pdf" }], recipients: [{ revision: "ok" }],
+  };
+  const { ProposalSend } = load("src/features/admin/components/proposal-send.tsx", {
+    "react/jsx-runtime": jsxRuntime, "../../../../lib/supabase/service": {}, "@/server/naver-smtp": {},
+    "@/server/admin-auth": { requireSalesStaff: async () => ({
+      user: { id: "teacher" }, supabase: { schema: () => ({ rpc: async () => ({ data }) }) },
+    }) },
+    "./proposal-form": { ProposalForm: ({ choices }) => {
+      assert.equal(choices.statuses, undefined);
+      assert.equal(choices.recipients.length, 1);
+      return "발송 양식";
+    } },
+  });
+  const html = renderToStaticMarkup(await ProposalSend({ kind: "sales", org: "org" }));
+  for (const label of ["승인 대기 중","승인 완료 · 제안서 발송 가능","반려","승인 불가","발송 양식"]) assert.ok(html.includes(label));
 });

@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/server/admin-auth";
@@ -23,6 +24,7 @@ async function decide(state: string, q: string, page: number, form: FormData) {
   const { error } = await supabase.schema("scheduler").rpc("review_proposal_recipient", {
     p_revision: form.get("revision"), p_decision: form.get("decision"),
   });
+  if (!error) revalidatePath("/admin", "layout");
   redirect(href(state, q, page) + "&result=" + (error ? "failed" : "saved"));
 }
 

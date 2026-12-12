@@ -38,3 +38,31 @@ begin
  if scheduler.reserve_proposal(actor,'sales',org,rev,file,'sample',gen_random_uuid()) is distinct from 'sales@example.org'
  then raise exception 'sales recipient failed'; end if;
 end $$;
+-- Only actionable pending rows contribute to the administrator badge.
+do $$
+declare org uuid; rev uuid; baseline bigint; options jsonb;
+begin
+ baseline:=scheduler.pending_proposal_count();
+ select organization_id,revision into strict org,rev from scheduler.proposal_recipients where email='school@example.org';
+ perform scheduler.review_proposal_recipient(rev,'rejected');
+ if scheduler.pending_proposal_count()<>baseline-1 then raise exception 'rejection count'; end if;
+ update scheduler.schools set contact_email='invalid' where id=org;
+ if scheduler.pending_proposal_count()<>baseline-1 or
+    scheduler.proposal_options('school',org)#>>'{statuses,0,state}' is distinct from 'blocked'
+ then raise exception 'blocked address counted'; end if;
+ update scheduler.schools set contact_email='new@example.org',assigned_to='00000000-0000-4000-8000-000000000003' where id=org;
+ if scheduler.pending_proposal_count()<>baseline then raise exception 'new email missing'; end if;
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000003',true);
+ options:=scheduler.proposal_options('school',org);
+ if options#>>'{statuses,0,state}' is distinct from 'pending' or options->'recipients'<>'[]'::jsonb
+ then raise exception 'pending recipient selectable'; end if;
+ begin
+  perform scheduler.pending_proposal_count();
+  raise exception 'instructor read global count';
+ exception when insufficient_privilege then null; end;
+ perform set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',true);
+ begin
+  perform scheduler.proposal_options('school',org);
+  raise exception 'another instructor read statuses';
+ exception when insufficient_privilege then null; end;
+end $$;

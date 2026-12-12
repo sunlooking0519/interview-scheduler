@@ -3,10 +3,18 @@ import { createServiceClient } from "../../../../lib/supabase/service";
 import { mailConfiguration, officialMail, submitProposal } from "@/server/naver-smtp";
 import { ProposalForm, type Options } from "./proposal-form";
 
+const states = {
+  pending: ["최고관리자 승인 대기 중", "bg-amber-100 text-amber-900"],
+  approved: ["승인 완료", "bg-emerald-100 text-emerald-900"],
+  rejected: ["반려 · 이메일 확인 필요", "bg-red-100 text-red-800"],
+  blocked: ["승인 불가 · 이메일 확인 필요", "bg-red-100 text-red-800"],
+};
+type ContactStatus = { id: string; contact: string | null; email: string; state: keyof typeof states };
+
 async function options(kind: string, org: string) {
   const { user, supabase } = await requireSalesStaff();
   const { data } = await supabase.schema("scheduler").rpc("proposal_options", { p_kind: kind, p_org: org });
-  return { actor: user.id, choices: data as Options | null };
+  return { actor: user.id, choices: data as (Options & { statuses: ContactStatus[] }) | null };
 }
 
 async function send(kind: string, org: string, request: string, previous: string, form: FormData) {
@@ -37,9 +45,18 @@ export async function ProposalSend({ kind, org }: { kind: "school" | "sales"; or
   const { choices } = await options(kind, org);
   return <section className="rounded-2xl border border-indigo-200 bg-white p-5">
     <h2 className="text-lg font-bold text-slate-900">제안서 발송</h2>
+    {choices && <ul aria-label="수신 이메일 승인 상태" className="my-3 divide-y divide-slate-100">
+      {choices.statuses.map(row => <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+        <span className="break-all">{row.contact || "담당자"} · {row.email}</span>
+        <span className={"rounded-full px-3 py-1 text-xs font-semibold " + states[row.state][1]}>
+          {states[row.state][0]}{row.state === "approved" && choices.files.length > 0 && " · 제안서 발송 가능"}
+        </span>
+      </li>)}
+    </ul>}
     {!choices ? <p role="alert">발송 권한 또는 연결 상태를 확인하세요.</p>
-      : !choices.recipients.length ? <p className="text-sm text-slate-600">최고관리자가 승인한 담당자 이메일이 필요합니다.</p>
+      : !choices.statuses.length ? <p className="text-sm text-slate-600">담당자 이메일을 등록하면 자동으로 승인을 요청합니다.</p>
+      : !choices.recipients.length ? null
       : !choices.files.length ? <p className="text-sm text-slate-600">발송용으로 지정된 제안서가 없습니다.</p>
-      : <ProposalForm choices={choices} address={officialMail} send={send.bind(null, kind, org, crypto.randomUUID())} />}
+      : <ProposalForm choices={{ files: choices.files, recipients: choices.recipients }} address={officialMail} send={send.bind(null, kind, org, crypto.randomUUID())} />}
   </section>;
 }
