@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { revalidatePath } from "next/cache";
 import { personalize, validTemplate } from "../mail-template";
 import { requireSalesStaff } from "@/server/admin-auth";
 import { createServiceClient } from "../../../../lib/supabase/service";
@@ -43,6 +45,8 @@ async function send(kind: string, org: string, request: string, previous: string
   if (!email) return "duplicate";
   const status = await submitProposal(email, message, pdf);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
+  revalidatePath("/admin/proposals/history");
+  revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);
   if (saved.error && status === "accepted") return "unrecorded";
   return status;
 }
@@ -50,7 +54,10 @@ async function send(kind: string, org: string, request: string, previous: string
 export async function ProposalSend({ kind, org }: { kind: "school" | "sales"; org: string }) {
   const { choices } = await options(kind, org);
   return <section className="rounded-2xl border border-indigo-200 bg-white p-5">
-    <h2 className="text-lg font-bold text-slate-900">제안서 발송</h2>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="text-lg font-bold text-slate-900">제안서 발송</h2>
+      <Link className="text-sm font-semibold text-indigo-700" href={`/admin/proposals/history?kind=${kind}&org=${org}`}>발송 내역 →</Link>
+    </div>
     {choices && <ul aria-label="수신 이메일 승인 상태" className="my-3 divide-y divide-slate-100">
       {choices.statuses.map(row => <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
         <span className="break-all">{row.contact || "담당자"} · {row.email}</span>

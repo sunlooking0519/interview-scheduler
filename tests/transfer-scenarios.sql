@@ -47,3 +47,8 @@ alter table scheduler.schools add column if not exists excluded_at timestamptz;
 \ir ../supabase/proposal-templates.sql
 \ir ../supabase/proposal-templates.sql
 \ir proposal-templates.sql
+alter table scheduler.schools add column if not exists contact_phone text;
+alter table scheduler.school_contact_history add column if not exists contact_phone text;
+\ir ../supabase/proposal-history.sql
+\ir ../supabase/proposal-history.sql
+\ir proposal-history.sql

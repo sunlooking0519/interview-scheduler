@@ -59,6 +59,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <p className="text-sm text-slate-600">원본은 최고관리자만 열람할 수 있습니다. 수정한 PDF는 새 파일로 등록하고 이전 파일은 사용 중지하세요.</p>
       <Link className="mt-4 inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
       <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/templates">메일 양식 관리 →</Link>
+      <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/history">발송 내역 →</Link>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">

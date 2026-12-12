@@ -2669,6 +2669,7 @@ test("mixed contact statuses are displayed separately from approved sending choi
     templates: [{ name: "test" }], files: [{ id: "pdf" }], recipients: [{ revision: "ok" }],
   };
   const { ProposalSend } = load("src/features/admin/components/proposal-send.tsx", {
+    "next/link": { default: "a" }, "next/cache": {},
     "../mail-template": load("src/features/admin/mail-template.ts", {}),
     "react/jsx-runtime": jsxRuntime, "../../../../lib/supabase/service": {}, "@/server/naver-smtp": {},
     "@/server/admin-auth": { requireSalesStaff: async () => ({
@@ -2706,4 +2707,34 @@ test("default proposal uses the company in the subject, greeting and signature",
   assert.ok(mail.body.startsWith("안녕하세요. 이은지님.\n와이즈교육 김경희입니다."));
   assert.ok(mail.body.endsWith("감사합니다.\n와이즈교육 김경희 드림"));
   assert.doesNotMatch(mail.body, /총국/);
+});
+
+test("dispatch history limits instructors to one organization and protects original mail", async () => {
+  let admin = false;
+  const org = "00000000-0000-4000-8000-000000000003";
+  const calls = [];
+  const builder = {
+    order() { return this; },
+    range() {
+      return { count: 1, data: [{ id: org, status: "accepted", started_at: "2026-12-12T12:00:00Z",
+        mail_subject: "sample subject", mail_body: "private body", kind: "sales", logged: false }] };
+    },
+  };
+  const { default: History } = load("src/app/admin/proposals/history/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": {default: "a"}, "next/cache": {},
+    "next/navigation": { redirect: url => { throw new Error(url); } },
+    "../../../../../lib/supabase/admin-role": { isAdmin: () => admin },
+    "@/server/admin-auth": { requireSalesStaff: async () => ({ user: {}, supabase: { schema: () => ({
+      rpc: (name,args) => { calls.push([name,args.p_kind,args.p_org]); return builder; },
+    }) } }) },
+  });
+  await assert.rejects(History({ searchParams: Promise.resolve({}) }), /admin\/sales/);
+  const scoped = renderToStaticMarkup(await History({ searchParams: Promise.resolve({kind:"sales",org}) }));
+  assert.deepEqual(calls[0], ["proposal_history","sales",org]);
+  assert.match(scoped,/sample subject/);
+  assert.doesNotMatch(scoped,/private body|활동 기록만 복구/);
+  admin = true;
+  const full = renderToStaticMarkup(await History({ searchParams: Promise.resolve({}) }));
+  assert.match(full,/private body/);
+  assert.match(full,/활동 기록만 복구/);
 });
