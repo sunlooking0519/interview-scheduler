@@ -62,6 +62,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
     {error ? <p role="alert">내역을 불러오지 못했습니다. 담당 권한을 확인하세요.</p>
       : <p className="text-sm text-slate-600">{count ? `총 ${count}건 · ${page}페이지 · 한국 시간` : "발송 내역이 없습니다."}</p>}
     {(data as Entry[] ?? []).map(row => <article key={row.id} className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 text-sm">
+      {row.status === "accepted" && <Link className="font-bold text-indigo-700" href={`/admin/proposals/follow-up?id=${row.id}`}>회신 및 후속 영업 →</Link>}
       <div className="flex flex-wrap items-center gap-3">
         <strong className={row.status==="accepted" ? "text-emerald-700" : "text-amber-800"}>{labels[row.status]}</strong>
         <span>{new Date(row.started_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})}</span>

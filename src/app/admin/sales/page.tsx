@@ -127,6 +127,7 @@ export default async function SalesPage({ searchParams }: {
       <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
         <div><p className="text-xs font-bold tracking-[0.22em] text-indigo-200">SECOND FOLLOW-UP</p><h1 className="mt-3 text-3xl font-bold sm:text-4xl">1차 메일 이후, 다음 연락을 놓치지 않게</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100 sm:text-base">첫 미팅 뒤 1차 후속 메일을 보낸 기관을 한곳에 모았습니다. 담당자에게 바로 전화하거나 메일을 열고, 결과를 기록하면 다음 단계로 이동합니다.</p><Link href="/admin/sales" className="mt-5 inline-flex rounded-lg border border-white/50 px-4 py-2 text-sm font-bold text-white">← 방문·상담 대시보드</Link></div>
       <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
+      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/follow-up">회신 및 후속 영업 →</Link>
         <div className="rounded-2xl bg-white/10 px-5 py-4 backdrop-blur"><p className="text-xs font-bold text-indigo-200">현재 우선 업무</p><p className="mt-1 text-2xl font-bold">2차 후속 {summary.firstFollowUp}건</p><p className="mt-1 text-xs text-indigo-100">기한 지남 {summary.overdue} · 오늘 {summary.today}</p></div>
       </div>
     </header>
