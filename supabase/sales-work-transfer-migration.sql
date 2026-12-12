@@ -8,7 +8,7 @@ create or replace function scheduler.transfer_sales_organizations(
   p_from uuid, p_to uuid, p_organization_ids uuid[], p_reason text,
   p_memo text default null, p_retry_of uuid default null
 ) returns uuid language plpgsql security definer set search_path = ''
-set scheduler.transfer_target = '' as $$
+as $$
 declare
   v_source uuid;
   v_target uuid;
@@ -52,6 +52,7 @@ begin
       update scheduler.sales_organizations set workspace_id = v_target
         where id = any(p_organization_ids) and workspace_id = v_source;
       get diagnostics v_changed = row_count;
+      perform set_config('scheduler.transfer_target','',true);
       if v_changed <> cardinality(p_organization_ids) then raise exception 'ownership changed'; end if;
     exception when unique_violation then
       v_failure := 'DUPLICATE_ORGANIZATION';
