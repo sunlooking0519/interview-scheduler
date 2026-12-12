@@ -2557,6 +2557,7 @@ test("Naver SMTP checks only the official account and never sends mail", async (
   let closed = 0;
   let failure;
   const { verifyNaver } = load("src/server/naver-smtp.ts", {
+    "@/features/admin/mail-template": load("src/features/admin/mail-template.ts", {}),
     "server-only": {},
     nodemailer: { createTransport(options) {
       assert.equal(options.host, "smtp.naver.com");
@@ -2618,9 +2619,11 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   const transport = mailer.createTransport({ streamTransport: true, buffer: true });
   let message;
   const { submitProposal } = load("src/server/naver-smtp.ts", {
+    "@/features/admin/mail-template": load("src/features/admin/mail-template.ts", {}),
     "server-only": {},
     nodemailer: { createTransport() {
       return { async sendMail(options) {
+        assert.equal(options.from.name, "김경희");
         message = await transport.sendMail(options);
         return { accepted: message.envelope.to };
       }, close() {} };
@@ -2690,4 +2693,17 @@ test("proposal personalization handles missing names and replaces each variable 
   const message = personalize(template, { organization: "서울초", title: "AI\r\n{기관명}", contact: null, address: "reply@example.org" });
   assert.equal(message.subject, "[김경희총국] 서울초 AI {기관명}");
   assert.equal(message.body, "담당자님\n서울초 · reply@example.org");
+});
+
+test("default proposal uses the company in the subject, greeting and signature", () => {
+  const { personalize, validTemplate } = load("src/features/admin/mail-template.ts", {});
+  const sql = readFileSync(new URL("../supabase/proposal-templates.sql", import.meta.url), "utf8");
+  const [, subject, body] = sql.match(/'교육 프로그램 제안','([^']+)',\s*'([^']+)'/);
+  const template = { name: "기본", subject, body };
+  assert.ok(validTemplate(template));
+  const mail = personalize(template, { organization: "서울행복초등학교", contact: "이은지", title: "AI미래 직업 캠프", address: "reply@example.org" });
+  assert.equal(mail.subject, "[와이즈교육] 서울행복초등학교 교육 프로그램 안내 · AI미래 직업 캠프");
+  assert.ok(mail.body.startsWith("안녕하세요. 이은지님.\n와이즈교육 김경희입니다."));
+  assert.ok(mail.body.endsWith("감사합니다.\n와이즈교육 김경희 드림"));
+  assert.doesNotMatch(mail.body, /총국/);
 });

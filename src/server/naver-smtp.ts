@@ -1,3 +1,4 @@
+import { senderName } from "@/features/admin/mail-template";
 import "server-only";
 import { createTransport } from "nodemailer";
 
@@ -38,7 +39,7 @@ export async function submitProposal(email: string, message: { subject: string; 
   const transport = naverTransport();
   try {
     const result = await transport.sendMail({
-      from: { name: "김경희총국", address: officialMail },
+      from: { name: senderName, address: officialMail },
       replyTo: officialMail,
       to: { name: "", address: email },
       envelope: { from: officialMail, to: [email] },

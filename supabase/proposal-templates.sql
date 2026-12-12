@@ -30,15 +30,16 @@ create trigger template_change before update on scheduler.proposal_templates
 for each row execute function scheduler.template_revision();
 
 insert into scheduler.proposal_templates(id,name,subject,body,enabled)
-values('55220d87-faa2-4516-b14c-102386fcf371','교육 프로그램 제안','[{총국명}] {기관명} 교육 프로그램 안내 · {제안서명}',
-'안녕하세요, {기관명} {담당자명}님.
-{총국명}입니다.
+values('55220d87-faa2-4516-b14c-102386fcf371','교육 프로그램 제안','[{회사명}] {기관명} 교육 프로그램 안내 · {제안서명}',
+'안녕하세요. {담당자명}님.
+{회사명} 김경희입니다.
 
-{제안서명} 제안서를 첨부해 드립니다.
-프로그램이나 일정에 관해 궁금한 점이 있으시면 이 메일로 회신해 주세요.
+{제안서명} 제안서를 첨부해 드려요.
+
+교육 일정과 비용은 추후 협의 가능하니 프로그램이나 일정에 관해 궁금한 점이 있으시면 편하게 연락 주세요.
 
 감사합니다.
-{총국명} 드림',true)
+{회사명} 김경희 드림',true)
 on conflict(id) do nothing;
 
 create or replace function scheduler.proposal_mail_options(p_kind text,p_org uuid)

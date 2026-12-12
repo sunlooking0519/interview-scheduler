@@ -1,6 +1,7 @@
 export type MailTemplate = { name: string; subject: string; body: string; revision: string };
 export type MailContext = { organization: string; contact: string | null; title: string; address: string };
-export const variables = ["기관명", "담당자명", "제안서명", "총국명", "회신메일"] as const;
+export const senderName = "김경희";
+export const variables = ["기관명", "담당자명", "제안서명", "회사명", "총국명", "회신메일"] as const;
 
 export function validTemplate({name, subject, body}: Pick<MailTemplate, "name" | "subject" | "body">) {
   if (!name.trim() || name.length > 80 || !subject.trim() || subject.length > 180 ||
@@ -12,7 +13,7 @@ export function validTemplate({name, subject, body}: Pick<MailTemplate, "name" |
 export function personalize(template: MailTemplate, context: MailContext) {
   const values = new Map([
     ["기관명", context.organization], ["담당자명", context.contact?.trim() || "담당자"],
-    ["제안서명", context.title], ["총국명", "김경희총국"], ["회신메일", context.address],
+    ["제안서명", context.title], ["회사명", "와이즈교육"], ["총국명", "김경희총국"], ["회신메일", context.address],
   ]);
   const fill = (text: string) => text.replace(/\{([^{}]+)\}/g, (_, key) =>
     (values.get(key) ?? "").replace(/\s+/g, " ").trim());

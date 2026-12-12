@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 
-import { personalize, type MailTemplate } from "../mail-template";
+import { senderName, personalize, type MailTemplate } from "../mail-template";
 
 export type Options = {
   templates: MailTemplate[];
@@ -59,7 +59,7 @@ export function ProposalForm({ choices, address, send }: {
     {file?.guidance && <p className="break-words text-slate-600">내부 안내 · {file.guidance}</p>}
     {message && file && person && <div key={id+revision+version} className="space-y-3 rounded-xl bg-indigo-50 p-4">
       <input type="hidden" name="title" value={file.title}/>
-      <p>발신 및 회신 · 김경희총국 ({address})</p>
+      <p>발신 및 회신 · {senderName} ({address})</p>
       <p className="break-all font-bold">받는 사람 · {person.email}</p>
       <p className="break-words">제목 · {message.subject}</p>
       <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-4 leading-6">{message.body}</p>

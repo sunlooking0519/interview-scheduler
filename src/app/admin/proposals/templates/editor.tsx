@@ -18,7 +18,7 @@ export function Editor({ templates, save, address }: {
   templates: Item[]; save: (form: FormData) => Promise<void>; address: string;
 }) {
   const [item, set] = useState(templates[0] ?? empty);
-  const preview = personalize(item, { organization: "예시초등학교", contact: "김담당", title: "AI 미래 직업 캠프", address });
+  const preview = personalize(item, { organization: "서울행복초등학교", contact: "김담당", title: "AI미래 직업 캠프", address });
   const valid = validTemplate(item);
   return <div className="grid items-start gap-5 text-sm lg:grid-cols-[17rem_minmax(0,1fr)]">
     <aside className="grid gap-2">
