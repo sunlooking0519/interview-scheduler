@@ -112,6 +112,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
           const requestedRole = String(user.user_metadata.requested_role ?? "");
           if (!["admin", "super_admin", "instructor", "on_leave", "resigned"].includes(role) && requestedRole !== "instructor") continue;
           accounts.push({
+            handlesWork: user.app_metadata.handles_work === true,
             statusChangedAt: user.app_metadata.status_changed_at,
             statusChangedBy: user.app_metadata.status_changed_by,
             id: user.id, email: user.email ?? "", name: String(user.user_metadata.full_name ?? ""), role, requestedRole, createdAt: user.created_at, promotionCandidateId: String(user.app_metadata.promotion_candidate_id ?? "") });
@@ -175,8 +176,9 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
 
   const { topAdministrators, middleManagers, inactiveManagers, formerManagers, requests, teachersByRecruiter, directHires, unattributedHires } = buildInstructorHierarchy(accounts, teachers);
   middleManagers.sort((a, b) => (teachersByRecruiter.get(b.id)?.length ?? 0) - (teachersByRecruiter.get(a.id)?.length ?? 0) || a.name.localeCompare(b.name, "ko"));
-  const recipients = middleManagers.map(m => ({ id: m.id, name: [m.name, m.email].filter(Boolean).join(" · ") }));
-  const managers = selected === "instructor" ? middleManagers : inactiveManagers.filter(m => m.role === selected);
+  const activeManagers = [...middleManagers, ...topAdministrators.filter(a => a.handlesWork)];
+  const recipients = activeManagers.map(m => ({ id: m.id, name: [m.name, m.email].filter(Boolean).join(" · ") }));
+  const managers = selected === "instructor" ? activeManagers : inactiveManagers.filter(m => m.role === selected);
   const operators = new Map(topAdministrators.map(m => [m.id, m.name || m.email]));
   requests.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const hiresById = new Map(teachers.map((teacher) => [String(teacher.id), teacher]));
@@ -209,17 +211,17 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
       {Object.entries(staffStates).map(([key, label]) => <Link key={key} href={`/admin/members?state=${key}`}
         aria-current={selected === key ? "page" : undefined}
         className={`rounded-full px-4 py-2 text-sm font-semibold ${selected === key ? "bg-indigo-700 text-white" : "bg-slate-100 text-slate-700"}`}>
-        {label} {accounts.filter(a => a.role === key).length}
+        {label} {key === "instructor" ? activeManagers.length : accounts.filter(a => a.role === key).length}
       </Link>)}
       <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="#requests">승인대기 {requests.length}</Link>
       <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="/admin/members/performance">강사별 실적 →</Link>
       <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="/admin/members/transfers">이관 내역 →</Link>
     </nav>
-    <div className="grid gap-3 lg:grid-cols-2">{managers.map((manager) => { const recruited = teachersByRecruiter.get(manager.id) ?? []; const sales = salesByManager.get(manager.id) ?? []; return <article key={manager.id} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold text-indigo-700">중간관리자 · {staffStates[selected]}</p><h3 className="mt-1 font-bold text-slate-950">{manager.name || manager.email}</h3><p className="text-xs text-slate-500">{manager.email}</p></div><span className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-bold text-indigo-800">채용 {recruited.length}명</span></div>
+    <div className="grid gap-3 lg:grid-cols-2">{managers.map((manager) => { const recruited = teachersByRecruiter.get(manager.id) ?? []; const sales = salesByManager.get(manager.id) ?? []; return <article key={manager.id} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold text-indigo-700">{manager.role === "admin" || manager.role === "super_admin" ? "최고관리자" : "중간관리자"} · {staffStates[selected]}</p><h3 className="mt-1 font-bold text-slate-950">{manager.name || manager.email}</h3><p className="text-xs text-slate-500">{manager.email}</p></div><span className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-bold text-indigo-800">채용 {recruited.length}명</span></div>
       {manager.statusChangedAt && <p className="mt-2 text-xs text-slate-600">상태 변경 {dateLabel(manager.statusChangedAt)} · 처리자 {operators.get(manager.statusChangedBy ?? "") || "관리자"}</p>}
       {selected !== "instructor" && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">접근 차단 중 · 아래 배정 학교와 영업기관, 예정 면접의 인계 여부를 확인하세요.</p>}
       <Link className="mt-3 inline-block text-sm font-semibold text-indigo-700" href={`/admin/members/performance?member=${manager.id}`}>개인 실적 보기 →</Link>
-      <StatusControls account={manager} />
+      {!["admin", "super_admin"].includes(manager.role) && <StatusControls account={manager} />}
       <InterviewTransfer from={{ id: manager.id, name: manager.name || manager.email }} targets={recipients.filter(t => t.id !== manager.id)} />
       {readiness.data === true && !salesError && sales.length > 0 && <WorkTransfer kind="sales"
         key={"sales" + sales.map(o => o.id).join()}

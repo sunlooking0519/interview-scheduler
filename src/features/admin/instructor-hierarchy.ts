@@ -1,7 +1,7 @@
 export type StaffAccount = {
   id: string; email: string; name: string; role: string;
   requestedRole: string; createdAt: string;
-  promotionCandidateId?: string; statusChangedAt?: string; statusChangedBy?: string;
+  handlesWork?: boolean; promotionCandidateId?: string; statusChangedAt?: string; statusChangedBy?: string;
 };
 
 export type HiredTeacher = {

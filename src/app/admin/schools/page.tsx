@@ -48,7 +48,7 @@ export default async function SchoolsPage({ searchParams }: {
           if (!["admin", "super_admin", "instructor", "on_leave", "resigned"].includes(role)) continue;
           const person = { id: account.id, name: String(account.user_metadata.full_name ?? "") || account.email || "관리자", email: account.email ?? "" };
           allAccounts.push(person);
-          if (role === "instructor") assignees.push(person);
+          if (role === "instructor" || (["admin", "super_admin"].includes(role) && account.app_metadata.handles_work === true)) assignees.push(person);
         }
         if (data.users.length < 200) break;
       }
