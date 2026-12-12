@@ -2738,3 +2738,14 @@ test("dispatch history limits instructors to one organization and protects origi
   assert.match(full,/private body/);
   assert.match(full,/활동 기록만 복구/);
 });
+
+test("batch keeps one approved address across schools and sales and skips prior deliveries", () => {
+  const { planBatch } = load("src/features/admin/proposal-batch.ts", {});
+  const base = { kind: "school", email: "A@example.org", state: "approved", previous: ["other"] };
+  const result = planBatch([
+    { ...base, state: "pending" }, { ...base, state: "blocked" }, { ...base, state: "rejected" },
+    base, { ...base, kind: "sales", email: " a@example.org " },
+    { ...base, email: "b@example.org", previous: ["pdf"] },
+  ], "pdf");
+  assert.deepEqual(Array.from(result, r => r.reason), ["pending","blocked","rejected",null,"duplicate","previous"]);
+});

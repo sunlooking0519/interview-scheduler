@@ -60,6 +60,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <Link className="mt-4 inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
       <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/templates">메일 양식 관리 →</Link>
       <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/history">발송 내역 →</Link>
+      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">

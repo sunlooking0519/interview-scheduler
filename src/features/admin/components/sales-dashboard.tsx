@@ -40,6 +40,7 @@ export function SalesDashboard({ organizations, recentActivities, contactsByOrga
     <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-700 p-6 text-white sm:p-8">
       <p className="text-xs font-bold tracking-[0.2em] text-indigo-200">SALES WORKFLOW</p>
       <h1 className="mt-3 text-3xl font-bold sm:text-4xl">영업 진행 현황</h1>
+      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
       <p className="mt-3 max-w-2xl text-sm leading-6 text-indigo-100">기관별 최근 기록과 제안서·반응 상태를 확인하세요. 가장 최근에 관리한 기관부터 표시합니다.</p>
       <div className="mt-5 flex flex-wrap gap-2"><Link href="/admin/sales/cards" className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-indigo-800">명함에서 상담 기록</Link><Link href="/admin/sales?view=first-followup" className="rounded-lg border border-white/50 px-4 py-2 text-sm font-bold text-white">1차 메일 후속 관리</Link></div>
     </header>

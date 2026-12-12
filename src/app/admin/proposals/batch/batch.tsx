@@ -1,0 +1,131 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { personalize, senderName } from "@/features/admin/mail-template";
+import type { Options } from "@/features/admin/components/proposal-form";
+import { planBatch, type Recipient } from "@/features/admin/proposal-batch";
+
+const label: Record<string,string> = {
+  approved: "승인", pending: "승인 대기", rejected: "반려", blocked: "승인 불가",
+  previous: "기존 발송 또는 확인 중", duplicate: "중복", accepted: "네이버 접수",
+  changed: "정보 변경 · 재확인", failed: "발송 실패", file: "PDF 오류",
+  unknown: "결과 불명 · 재발송 금지", unrecorded: "접수 후 저장 실패 · 재발송 금지",
+};
+const button = "rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-40";
+const field = "min-w-0 rounded-lg border border-slate-300 bg-white p-3 text-sm";
+type Props = {
+  options: Pick<Options,"files" | "templates"> & { rows: Recipient[] };
+  address: string;
+  sendAction: (form: FormData) => Promise<string>;
+};
+
+export default function Batch({options: {files, templates, rows}, address, sendAction}: Props) {
+  const [fileId, chooseFile] = useState(files[0]?.id);
+  const [revision, chooseTemplate] = useState(templates[0]?.revision);
+  const [kind, filter] = useState("");
+  const [query, search] = useState("");
+  const [ids, select] = useState(new Set<string>());
+  const [step, change] = useState<"select"|"review"|"running"|"done">("select");
+  const [results, record] = useState<Record<string,string>>({});
+  const stop = useRef(false);
+  const busy = useRef(false);
+  const file = files.find(f => f.id === fileId);
+  const template = templates.find(t => t.revision === revision);
+  if (!file || !template) return <p>최고관리자가 발송용 제안서와 메일 양식을 먼저 지정해야 합니다.</p>;
+
+  const editing = step === "select";
+  const shown = rows.filter(r => (!kind || r.kind === kind) &&
+    [r.organization,r.contact,r.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const plan = planBatch(rows.filter(r => ids.has(r.revision)), fileId);
+  const targets = plan.filter(p => !p.reason);
+  const available = (r: Recipient) => r.state === "approved" && !r.previous.includes(fileId);
+  const visible = editing ? shown.map(row => ({row,reason: available(row) ? null :
+    row.state === "approved" ? "previous" : row.state})) : plan;
+  const outcomes = Object.values(results);
+  const accepted = outcomes.filter(s => s === "accepted" || s === "unrecorded").length;
+
+  async function run() {
+    if (busy.current || step !== "review" || !file) return;
+    busy.current = true;
+    change("running");
+    for (const {row} of targets) {
+      if (stop.current) break;
+      const form = new FormData();
+      for (const [key,value] of Object.entries({kind: row.kind, org: row.org, organization: row.organization,
+        recipient: row.revision, file: file.id, title: file.title, template: revision, confirm: "yes"})) form.set(key,value);
+      let status: string;
+      try { status = await sendAction(form); }
+      catch { status = "unknown"; }
+      record(old => ({...old,[row.revision]: status}));
+      if (status !== "accepted" && status !== "duplicate") break;
+      await new Promise(resolve => setTimeout(resolve,1000));
+    }
+    change("done");
+  }
+
+  return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+    <div className="grid gap-4 md:grid-cols-2">
+      <label className="grid min-w-0 gap-2 font-bold">첨부 제안서
+        <select className={field} disabled={!editing} value={fileId} onChange={e => {chooseFile(e.target.value); select(new Set());}}>
+          {files.map(f => <option key={f.id} value={f.id}>{f.title}</option>)}
+        </select>
+      </label>
+      <label className="grid min-w-0 gap-2 font-bold">메일 양식
+        <select className={field} disabled={!editing} value={revision} onChange={e => chooseTemplate(e.target.value)}>
+          {templates.map(t => <option key={t.revision} value={t.revision}>{t.name}</option>)}
+        </select>
+      </label>
+    </div>
+    {file.guidance && <p className="break-words text-sm">{file.guidance}</p>}
+    <p className="text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
+    {editing && <>
+      <p className="text-sm text-slate-600">이메일이 등록된 담당자만 표시합니다. 동일 제안서 발송 이력이 있는 주소는 제외하며, 중복 주소는 검토 단계에서 목록의 첫 항목만 남깁니다.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <select aria-label="기관 구분" className={field} value={kind} onChange={e => filter(e.target.value)}>
+          <option value="">전체</option><option value="school">학교</option><option value="sales">영업기관</option>
+        </select>
+        <input className={field+" flex-1"} type="search" placeholder="기관명, 담당자, 이메일" aria-label="수신자 검색" value={query} onChange={e => search(e.target.value)}/>
+        <button className={field} onClick={() => select(new Set([...ids,...shown.filter(available).map(r => r.revision)]))}>검색 결과 중 발송 가능 전체 선택</button>
+        <button className={field} onClick={() => select(new Set())}>전체 해제</button>
+      </div>
+    </>}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-50 p-4">
+      <strong aria-live="polite">{ids.size}명 선택 · 중복 제외 {ids.size-targets.length}명 · 발송 대상 {targets.length}명</strong>
+      {editing && <button className={button} disabled={!targets.length} onClick={() => change("review")}>발송 전 검토 →</button>}
+      {step === "review" && <button className={field} onClick={() => change("select")}>선택 수정</button>}
+      {step === "running" && <button className={field} onClick={() => {stop.current=true;}}>현재 건 이후 중단</button>}
+      {step === "done" && <button className={field} onClick={() => location.reload()}>목록 새로고침</button>}
+    </div>
+    {(step === "running" || step === "done") && <p role="status">
+      {step === "running" ? "발송 중 · 창을 닫지 마세요" : "처리 종료"} · 네이버 접수 {accepted}건 · 중복 및 확인 필요 {outcomes.length-accepted}건 · 남은 대상 {targets.length-outcomes.length}건
+    </p>}
+    <ul className="max-h-[50vh] divide-y overflow-auto">
+      {!visible.length && <li className="py-8 text-center">표시할 수신자가 없습니다.</li>}
+      {visible.map(({row:r,reason}) => {
+        const message = !editing && !reason && personalize(template,{organization:r.organization,contact:r.contact,title:file.title,address});
+        return <li key={r.revision} className="py-3 text-sm">
+          <label className="flex flex-wrap items-center gap-3">
+            {editing && <input type="checkbox" disabled={!!reason} checked={ids.has(r.revision)} onChange={e => {
+              const next = new Set(ids);
+              if (e.target.checked) next.add(r.revision); else next.delete(r.revision);
+              select(next);
+            }}/>}
+            <span>{r.kind==="school"?"학교":"영업기관"}</span>
+            <strong>{r.organization}</strong><span>{r.contact || "담당자"}</span>
+            <span className="break-all">{r.email}</span>
+            <span className="ml-auto font-semibold">{reason ? label[reason] + " · 제외" :
+              label[results[r.revision]] || (editing ? "승인" : step==="done" ? "미처리" : "발송 대상")}</span>
+          </label>
+          {message && <details className="mt-2 break-words rounded-lg bg-slate-50 p-3">
+            <summary className="cursor-pointer">{message.subject}</summary>
+            <p className="mt-3 whitespace-pre-wrap">{message.body}</p>
+          </details>}
+        </li>;
+      })}
+    </ul>
+    {step==="review" && <form className="flex flex-wrap items-center justify-between gap-4" onSubmit={e => {e.preventDefault(); void run();}}>
+      <label><input type="checkbox" required/> 수신자와 메일 내용을 확인했습니다. 발송 중에는 이 화면을 유지해 주세요.</label>
+      <button className={button} type="submit">{targets.length}명에게 개별 발송</button>
+    </form>}
+  </section>;
+}

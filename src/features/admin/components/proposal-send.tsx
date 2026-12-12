@@ -22,6 +22,17 @@ async function options(kind: string, org: string) {
 
 async function send(kind: string, org: string, request: string, previous: string, form: FormData) {
   "use server";
+  return deliver(kind, org, request, form, false);
+}
+
+export async function sendBatchItem(form: FormData) {
+  "use server";
+  const kind = String(form.get("kind"));
+  if (kind !== "school" && kind !== "sales") return "changed";
+  return deliver(kind, String(form.get("org")), crypto.randomUUID(), form, true);
+}
+
+async function deliver(kind: string, org: string, request: string, form: FormData, batch: boolean) {
   const { actor, choices } = await options(kind, org);
   const recipient = choices?.recipients.find(r => r.revision === form.get("recipient"));
   const file = choices?.files.find(f => f.id === form.get("file") && f.title === form.get("title"));
@@ -31,12 +42,13 @@ async function send(kind: string, org: string, request: string, previous: string
   const message = personalize(template, {
     organization: choices.organization, contact: recipient.contact, title: file.title, address: officialMail,
   });
+  if (batch && choices.organization !== form.get("organization")) return "changed";
   const service = createServiceClient();
   const db = service.schema("scheduler");
   const { data } = await service.storage.from("private-proposals").download(file.id + ".pdf");
   if (!data || data.size > 4194304 || await data.slice(0,5).text() !== "%PDF-") return "file";
   const pdf = Buffer.from(await data.arrayBuffer());
-  const { data: email, error } = await db.rpc("reserve_template_proposal", {
+  const { data: email, error } = await db.rpc(batch ? "reserve_batch_proposal" : "reserve_template_proposal", {
     p_template: template.revision, p_subject: message.subject, p_body: message.body,
     p_actor: actor, p_kind: kind, p_org: org, p_file: file.id, p_title: file.title,
     p_revision: recipient.revision, p_request: request,
@@ -45,8 +57,8 @@ async function send(kind: string, org: string, request: string, previous: string
   if (!email) return "duplicate";
   const status = await submitProposal(email, message, pdf);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
-  revalidatePath("/admin/proposals/history");
-  revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);
+  if (!batch) revalidatePath("/admin/proposals/history");
+  if (!batch) revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);
   if (saved.error && status === "accepted") return "unrecorded";
   return status;
 }

@@ -85,6 +85,7 @@ export default async function SchoolsPage({ searchParams }: {
     <header className="rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950 to-indigo-800 p-6 text-white shadow-lg sm:p-8">
       <p className="text-xs font-bold tracking-[0.2em] text-indigo-200">SCHOOL DIRECTORY</p>
       <h1 className="mt-3 text-3xl font-bold sm:text-4xl">학교 관리</h1>
+      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
       <p className="mt-3 text-sm leading-6 text-indigo-100">{admin ? "학교를 지역·학교급으로 찾고 담당 관리자에게 배정하세요." : "내게 배정된 학교의 담당자와 접촉 기록을 확인하고 후속관리를 남기세요."}</p>
     </header>
     {admin && <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-bold text-slate-950">학교목록 업데이트</h2><p className="mt-1 text-sm text-slate-600">새 학교가 포함된 담당_학교목록.xlsx 형식의 파일을 업로드해 DB에 반영합니다.</p></div><SchoolUpdateActions province={filters.province} district={filters.district} /></div></section>}

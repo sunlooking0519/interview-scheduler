@@ -52,3 +52,5 @@ alter table scheduler.school_contact_history add column if not exists contact_ph
 \ir ../supabase/proposal-history.sql
 \ir ../supabase/proposal-history.sql
 \ir proposal-history.sql
+\ir ../supabase/proposal-batch.sql
+\ir proposal-batch.sql
