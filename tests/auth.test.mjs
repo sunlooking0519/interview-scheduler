@@ -2552,3 +2552,36 @@ test("performance report uses the admin session, validates the period and separa
   failed = true;
   assert.match(await render({}), /실적을 불러오지 못했습니다/);
 });
+
+test("Naver SMTP checks only the official account and never sends mail", async (t) => {
+  let closed = 0;
+  let failure;
+  const { verifyNaver } = load("src/server/naver-smtp.ts", {
+    "server-only": {},
+    nodemailer: { createTransport(options) {
+      assert.equal(options.host, "smtp.naver.com");
+      assert.equal(options.port, 465);
+      assert.equal(options.secure, true);
+      assert.equal(options.tls.rejectUnauthorized, true);
+      assert.equal(options.auth.user, "raccoon08");
+      return { async verify() { if (failure) throw failure; }, close() { closed++; } };
+    } },
+  });
+  for (const key of ["NAVER_MAIL_USER", "NAVER_MAIL_PASSWORD"]) {
+    const original = process.env[key];
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+  }
+  process.env.NAVER_MAIL_USER = "other@example.com";
+  process.env.NAVER_MAIL_PASSWORD = "";
+  assert.equal(await verifyNaver(), "missing");
+  process.env.NAVER_MAIL_PASSWORD = "test-only";
+  assert.equal(await verifyNaver(), "mismatch");
+  assert.equal(closed, 0);
+  process.env.NAVER_MAIL_USER = "raccoon08@naver.com";
+  assert.equal(await verifyNaver(), "verified");
+  failure = { code: "EAUTH" };
+  assert.equal(await verifyNaver(), "rejected");
+  failure = { code: "ETIMEDOUT" };
+  assert.equal(await verifyNaver(), "unreachable");
+  assert.equal(closed, 3);
+});

@@ -1,6 +1,24 @@
 import { requireAdmin } from "@/server/admin-auth";
 import { redirect } from "next/navigation";
 
+import { mailConfiguration, officialMail, verifyNaver } from "@/server/naver-smtp";
+import { SmtpCheck } from "./smtp-check";
+
+const smtpLabels = {
+  ready: "환경변수 등록됨 · 인증 검사 가능",
+  missing: "네이버 메일 계정 또는 앱 비밀번호가 설정되지 않았습니다.",
+  mismatch: "설정된 계정이 공식 메일 주소와 다릅니다.",
+  verified: "SMTP 인증 성공",
+  rejected: "인증이 거절됐습니다. 앱 비밀번호와 SMTP 허용 설정을 확인하세요.",
+  unreachable: "연결에 실패했습니다. 잠시 후 다시 확인하세요.",
+};
+
+async function checkMail() {
+  "use server";
+  await requireAdmin();
+  return smtpLabels[await verifyNaver()];
+}
+
 const messages = {
   uploaded: "등록했습니다. 내용을 확인한 뒤 발송용으로 지정하세요.",
   saved: "변경 사항을 저장했습니다.",
@@ -49,9 +67,9 @@ export default async function Library({ searchParams }: { searchParams: Promise<
           <button className={button} disabled={!!error}>비공개로 등록</button>
         </form>
         <section className="rounded-2xl bg-slate-100 p-5 text-sm">
-          <h2 className="font-bold">총국 공식 메일 · 연결 전</h2>
-          <p className="my-2">발신 및 회신 예정 주소<br/>raccoon08@naver.com</p>
-          <p>발송용으로 지정해도 메일은 전송되지 않습니다.</p>
+          <h2 className="font-bold">총국 공식 메일</h2>
+          <p className="my-2">발신 및 회신 예정 주소<br/>{officialMail}</p>
+          <SmtpCheck check={checkMail} initial={smtpLabels[mailConfiguration()]} />
         </section>
       </aside>
       <section className="space-y-4">
