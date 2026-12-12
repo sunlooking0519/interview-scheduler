@@ -1,3 +1,4 @@
+import { ProposalSend } from "@/features/admin/components/proposal-send";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSalesStaff } from "@/server/admin-auth";
@@ -44,6 +45,7 @@ export default async function SchoolDetailPage({ params }: { params: Promise<{ i
       <p>반응 <strong className="ml-2">{current(row.reaction, reactionLabels)}</strong></p>
       <p>최근 업데이트 <strong className="ml-2">{row.management_updated_on || "미기록"}</strong></p>
     </section>
+    {!row.excluded_at && <ProposalSend kind="school" org={id} />}
     {historyError && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-700">활동 이력을 불러오지 못했습니다.</p>}
     <div className="grid gap-6 xl:grid-cols-2">
       <section className="self-start overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

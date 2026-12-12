@@ -53,15 +53,15 @@ export default async function Library({ searchParams }: { searchParams: Promise<
   const { result } = await searchParams;
   const { data, error } = await supabase.schema("scheduler").from("proposal_library")
     .select("id,title,guidance,enabled,created_at").order("created_at", { ascending: false });
-  return <main className="mx-auto max-w-6xl space-y-5 p-4 text-slate-900">
+  return <div className="w-full min-w-0 space-y-5 text-slate-900">
     <header><p className="text-sm font-semibold text-indigo-700">최고관리자 전용</p>
       <h1 className="my-2 text-3xl font-bold">제안서 보관함</h1>
       <p className="text-sm text-slate-600">원본은 최고관리자만 열람할 수 있습니다. 수정한 PDF는 새 파일로 등록하고 이전 파일은 사용 중지하세요.</p>
       <Link className="mt-4 inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
-    <div className="grid items-start gap-6 lg:grid-cols-[22rem_1fr]">
-      <aside className="space-y-4">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">
+      <aside className="min-w-0 space-y-4">
         <form className={panel} method="post" encType="multipart/form-data" action="/admin/proposals/file">
           <h2 className="text-xl font-bold">새 제안서 등록</h2>
           <Fields />
@@ -99,5 +99,5 @@ export default async function Library({ searchParams }: { searchParams: Promise<
         </article>)}
       </section>
     </div>
-  </main>;
+  </div>;
 }

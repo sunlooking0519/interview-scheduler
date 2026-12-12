@@ -2611,3 +2611,33 @@ test("recipient review requires admin and withholds approval controls for blocke
   assert.equal(html.match(/value="approved"/g)?.length, 1);
   assert.match(html, /이메일 형식을 확인하세요/);
 });
+
+test("proposal mail uses one approved envelope address and a server-only PDF", async (t) => {
+  const { default: mailer } = await import("nodemailer");
+  const transport = mailer.createTransport({ streamTransport: true, buffer: true });
+  let message;
+  const { submitProposal } = load("src/server/naver-smtp.ts", {
+    "server-only": {},
+    nodemailer: { createTransport() {
+      return { async sendMail(options) {
+        message = await transport.sendMail(options);
+        return { accepted: message.envelope.to };
+      }, close() {} };
+    } },
+  });
+  for (const key of ["NAVER_MAIL_USER", "NAVER_MAIL_PASSWORD"]) {
+    const original = process.env[key];
+    t.after(() => { if (original === undefined) delete process.env[key]; else process.env[key] = original; });
+  }
+  process.env.NAVER_MAIL_USER = "raccoon08@naver.com";
+  process.env.NAVER_MAIL_PASSWORD = "test-only";
+  const pdf = Buffer.from("%PDF-1.4\nexample\n%%EOF");
+  assert.equal(await submitProposal("one@example.org", "제안서\r\nBcc: other@example.org", pdf), "accepted");
+  assert.equal(message.envelope.from, "raccoon08@naver.com");
+  assert.equal(message.envelope.to.join(","), "one@example.org");
+  const raw = message.message.toString();
+  assert.match(raw, /^Reply-To: raccoon08@naver.com/im);
+  assert.doesNotMatch(raw, /^(Bcc|Cc):/im);
+  assert.match(raw, /Content-Type: application\/pdf/);
+  assert.ok(raw.includes(pdf.toString("base64")));
+});

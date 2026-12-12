@@ -1,3 +1,4 @@
+import { ProposalSend } from "@/features/admin/components/proposal-send";
 import { isAdmin } from "../../../../../lib/supabase/admin-role";
 import Link from "next/link";
 import Image from "next/image";
@@ -74,6 +75,7 @@ export default async function OrganizationPage({ params }: { params: Promise<{ i
         <div className="min-w-0 rounded-2xl bg-white/10 p-4 lg:w-[360px]"><p className="text-xs font-bold tracking-wide text-indigo-200">NEXT ACTION</p><p className="mt-2 font-bold">{organization.next_action || "다음 행동을 정해 주세요"}</p><p className="mt-1 text-sm text-slate-300">{organization.next_action_type ? `${nextActionTypeLabels[organization.next_action_type]} · ` : ""}{nextActionAt}</p></div>
       </div>
     </header>
+    <ProposalSend kind="sales" org={id} />
     {canDeleteOrganization && <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <p className="text-sm text-slate-600">기관을 삭제하기 전에 연결된 담당자·명함·활동·제안서 기록을 확인하세요.</p>
       <DeleteSalesOrganizationDialog id={id} name={organization.name} />

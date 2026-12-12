@@ -41,7 +41,7 @@ export default async function Recipients({ searchParams }: { searchParams: Promi
     .range((page - 1) * size, page * size - 1);
   if (!error && page > 1 && !data?.length) redirect(href(state, q, Math.max(1, Math.ceil((count ?? 0) / size))));
   const action = decide.bind(null, state, q, page);
-  return <main className="mx-auto max-w-5xl space-y-5 p-4 text-slate-900">
+  return <div className="w-full min-w-0 space-y-5 text-slate-900">
     <Link href="/admin/proposals" className="text-sm font-semibold text-indigo-700">← 제안서 보관함</Link>
     <header>
       <h1 className="text-3xl font-bold">수신 이메일 승인 관리</h1>
@@ -82,5 +82,5 @@ export default async function Recipients({ searchParams }: { searchParams: Promi
       {page>1 && <Link className={control} href={href(state,q,page-1)}>이전</Link>}
       {(count ?? 0)>page*size && <Link className={control} href={href(state,q,page+1)}>다음</Link>}
     </div>
-  </main>;
+  </div>;
 }
