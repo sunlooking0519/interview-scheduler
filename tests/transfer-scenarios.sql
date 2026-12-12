@@ -44,3 +44,6 @@ alter table scheduler.schools add column if not exists excluded_at timestamptz;
 \ir ../supabase/proposal-dispatch.sql
 \ir ../supabase/proposal-approval-status.sql
 \ir proposal-dispatch.sql
+\ir ../supabase/proposal-templates.sql
+\ir ../supabase/proposal-templates.sql
+\ir proposal-templates.sql

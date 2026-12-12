@@ -1,3 +1,4 @@
+import { personalize, validTemplate } from "../mail-template";
 import { requireSalesStaff } from "@/server/admin-auth";
 import { createServiceClient } from "../../../../lib/supabase/service";
 import { mailConfiguration, officialMail, submitProposal } from "@/server/naver-smtp";
@@ -13,7 +14,7 @@ type ContactStatus = { id: string; contact: string | null; email: string; state:
 
 async function options(kind: string, org: string) {
   const { user, supabase } = await requireSalesStaff();
-  const { data } = await supabase.schema("scheduler").rpc("proposal_options", { p_kind: kind, p_org: org });
+  const { data } = await supabase.schema("scheduler").rpc("proposal_mail_options", { p_kind: kind, p_org: org });
   return { actor: user.id, choices: data as (Options & { statuses: ContactStatus[] }) | null };
 }
 
@@ -22,20 +23,25 @@ async function send(kind: string, org: string, request: string, previous: string
   const { actor, choices } = await options(kind, org);
   const recipient = choices?.recipients.find(r => r.revision === form.get("recipient"));
   const file = choices?.files.find(f => f.id === form.get("file") && f.title === form.get("title"));
-  if (!recipient || !file || form.get("confirm") !== "yes") return "changed";
+  const template = choices?.templates.find(t => t.revision === form.get("template"));
+  if (!choices || !template || !validTemplate(template) || !recipient || !file || form.get("confirm") !== "yes") return "changed";
   if (mailConfiguration() !== "ready") return "failed";
+  const message = personalize(template, {
+    organization: choices.organization, contact: recipient.contact, title: file.title, address: officialMail,
+  });
   const service = createServiceClient();
   const db = service.schema("scheduler");
   const { data } = await service.storage.from("private-proposals").download(file.id + ".pdf");
   if (!data || data.size > 4194304 || await data.slice(0,5).text() !== "%PDF-") return "file";
   const pdf = Buffer.from(await data.arrayBuffer());
-  const { data: email, error } = await db.rpc("reserve_proposal", {
+  const { data: email, error } = await db.rpc("reserve_template_proposal", {
+    p_template: template.revision, p_subject: message.subject, p_body: message.body,
     p_actor: actor, p_kind: kind, p_org: org, p_file: file.id, p_title: file.title,
     p_revision: recipient.revision, p_request: request,
   });
   if (error) return error.code === "23505" ? "duplicate" : "changed";
   if (!email) return "duplicate";
-  const status = await submitProposal(email, file.title, pdf);
+  const status = await submitProposal(email, message, pdf);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
   if (saved.error && status === "accepted") return "unrecorded";
   return status;
@@ -49,7 +55,7 @@ export async function ProposalSend({ kind, org }: { kind: "school" | "sales"; or
       {choices.statuses.map(row => <li key={row.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
         <span className="break-all">{row.contact || "담당자"} · {row.email}</span>
         <span className={"rounded-full px-3 py-1 text-xs font-semibold " + states[row.state][1]}>
-          {states[row.state][0]}{row.state === "approved" && choices.files.length > 0 && " · 제안서 발송 가능"}
+          {states[row.state][0]}{row.state === "approved" && choices.files.length > 0 && choices.templates.length > 0 && " · 제안서 발송 가능"}
         </span>
       </li>)}
     </ul>}
@@ -57,6 +63,7 @@ export async function ProposalSend({ kind, org }: { kind: "school" | "sales"; or
       : !choices.statuses.length ? <p className="text-sm text-slate-600">담당자 이메일을 등록하면 자동으로 승인을 요청합니다.</p>
       : !choices.recipients.length ? null
       : !choices.files.length ? <p className="text-sm text-slate-600">발송용으로 지정된 제안서가 없습니다.</p>
-      : <ProposalForm choices={{ files: choices.files, recipients: choices.recipients }} address={officialMail} send={send.bind(null, kind, org, crypto.randomUUID())} />}
+      : !choices.templates.length ? <p className="text-sm text-slate-600">사용 중인 메일 양식이 없습니다. 최고관리자에게 문의하세요.</p>
+      : <ProposalForm choices={{ templates: choices.templates, organization: choices.organization, files: choices.files, recipients: choices.recipients }} address={officialMail} send={send.bind(null, kind, org, crypto.randomUUID())} />}
   </section>;
 }

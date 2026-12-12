@@ -33,7 +33,7 @@ export async function verifyNaver() {
   }
 }
 
-export async function submitProposal(email: string, title: string, pdf: Buffer) {
+export async function submitProposal(email: string, message: { subject: string; body: string }, pdf: Buffer) {
   if (mailConfiguration() !== "ready") return "failed";
   const transport = naverTransport();
   try {
@@ -42,8 +42,8 @@ export async function submitProposal(email: string, title: string, pdf: Buffer) 
       replyTo: officialMail,
       to: { name: "", address: email },
       envelope: { from: officialMail, to: [email] },
-      subject: "[김경희총국] " + title.replace(/[\r\n]+/g, " "),
-      text: "안녕하세요. 김경희총국입니다.\n\n교육 프로그램 제안서를 첨부합니다. 검토 후 문의 사항은 이 메일로 회신해 주세요.\n\n감사합니다.\n김경희총국 드림",
+      subject: message.subject.replace(/[\r\n]+/g, " "),
+      text: message.body,
       attachments: [{ content: pdf, filename: "제안서.pdf", contentType: "application/pdf" }],
       disableFileAccess: true, disableUrlAccess: true,
     });

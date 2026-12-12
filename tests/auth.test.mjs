@@ -2633,12 +2633,13 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   process.env.NAVER_MAIL_USER = "raccoon08@naver.com";
   process.env.NAVER_MAIL_PASSWORD = "test-only";
   const pdf = Buffer.from("%PDF-1.4\nexample\n%%EOF");
-  assert.equal(await submitProposal("one@example.org", "제안서\r\nBcc: other@example.org", pdf), "accepted");
+  assert.equal(await submitProposal("one@example.org", { subject: "제안서\r\nBcc: other@example.org", body: "Test personalized body" }, pdf), "accepted");
   assert.equal(message.envelope.from, "raccoon08@naver.com");
   assert.equal(message.envelope.to.join(","), "one@example.org");
   const raw = message.message.toString();
   assert.match(raw, /^Reply-To: raccoon08@naver.com/im);
   assert.doesNotMatch(raw, /^(Bcc|Cc):/im);
+  assert.match(raw, /Test personalized body/);
   assert.match(raw, /Content-Type: application\/pdf/);
   assert.ok(raw.includes(pdf.toString("base64")));
 });
@@ -2662,9 +2663,10 @@ test("proposal badge links to pending reviews only for admins with outstanding w
 test("mixed contact statuses are displayed separately from approved sending choices", async () => {
   const data = {
     statuses: ["pending","approved","rejected","blocked"].map(state => ({ state, id: state, email: state + "@example.org" })),
-    files: [{ id: "pdf" }], recipients: [{ revision: "ok" }],
+    templates: [{ name: "test" }], files: [{ id: "pdf" }], recipients: [{ revision: "ok" }],
   };
   const { ProposalSend } = load("src/features/admin/components/proposal-send.tsx", {
+    "../mail-template": load("src/features/admin/mail-template.ts", {}),
     "react/jsx-runtime": jsxRuntime, "../../../../lib/supabase/service": {}, "@/server/naver-smtp": {},
     "@/server/admin-auth": { requireSalesStaff: async () => ({
       user: { id: "teacher" }, supabase: { schema: () => ({ rpc: async () => ({ data }) }) },
@@ -2677,4 +2679,15 @@ test("mixed contact statuses are displayed separately from approved sending choi
   });
   const html = renderToStaticMarkup(await ProposalSend({ kind: "sales", org: "org" }));
   for (const label of ["승인 대기 중","승인 완료 · 제안서 발송 가능","반려","승인 불가","발송 양식"]) assert.ok(html.includes(label));
+});
+
+test("proposal personalization handles missing names and replaces each variable exactly once per occurrence", () => {
+  const { personalize, validTemplate } = load("src/features/admin/mail-template.ts", {});
+  const template = { name: "안내", subject: "[{총국명}] {기관명} {제안서명}", body: "{담당자명}님\n{기관명} · {회신메일}" };
+  assert.equal(validTemplate(template), true);
+  assert.equal(validTemplate({ ...template, subject: "{기관}" }), false);
+  assert.equal(validTemplate({ ...template, subject: "제목\nCc: bad" }), false);
+  const message = personalize(template, { organization: "서울초", title: "AI\r\n{기관명}", contact: null, address: "reply@example.org" });
+  assert.equal(message.subject, "[김경희총국] 서울초 AI {기관명}");
+  assert.equal(message.body, "담당자님\n서울초 · reply@example.org");
 });
