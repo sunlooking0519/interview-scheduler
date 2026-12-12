@@ -2518,3 +2518,37 @@ test("interview handover checks confirmation and sends only the displayed reserv
   assert.equal(calls[1].name, "transfer_interviews");
   assert.deepEqual({ ...calls[1].args.p_selection[0] }, { id: "9007199254740993", date: "2099-01-01", time: "10:00" });
 });
+
+test("performance report uses the admin session, validates the period and separates workload", async () => {
+  let checks = 0;
+  let failed = false;
+  const calls = [];
+  const { default: Page } = load("src/app/admin/members/performance/page.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" },
+    "@/features/booking/dates": { isBookingDate: bookingDates.isBookingDate, koreaToday: () => "2026-12-12" },
+    "@/server/admin-auth": { requireAdmin: async () => {
+      checks++;
+      return { supabase: { schema: () => ({ rpc: async (name, args) => {
+        calls.push({ name, args });
+        if (failed) return { error: true };
+        return { data: { trackingStart: "2026-12-12T01:00:00Z", rows: [
+          { id: "former", role: "resigned", name: "이전 담당", counts: { visit: 17, sent: 4 } },
+          { id: "active", role: "instructor", name: "신규 담당", counts: { received: 4, organizations: 4 } },
+        ] } };
+      } }) } };
+    } },
+  });
+  const render = async params => renderToStaticMarkup(await Page({ searchParams: Promise.resolve(params) }));
+  const markup = await render({ start: "2026-01-01", member: "former" });
+  assert.equal(checks, 1);
+  assert.equal(calls[0].name, "instructor_performance");
+  assert.deepEqual({ ...calls[0].args }, { p_start: "2026-01-01", p_end: null });
+  assert.match(markup, /퇴사/);
+  assert.match(markup, />17<\/td>/);
+  assert.match(markup, /현재 담당 업무/);
+  assert.doesNotMatch(markup, /<tfoot/);
+  assert.match(await render({}), /<tfoot/);
+  assert.match(await render({ start: "2026-03-01", end: "2026-02-01" }), /유효한 기간/);
+  failed = true;
+  assert.match(await render({}), /실적을 불러오지 못했습니다/);
+});

@@ -28,3 +28,7 @@ update auth.users set raw_app_meta_data='{"role":"instructor"}' where id='000000
 \ir ../supabase/interview-work-transfer-migration.sql
 \ir transfer-verification.sql
 \ir interview-work-transfer.sql
+\ir instructor-performance-fixture.sql
+\ir ../supabase/instructor-performance-migration.sql
+\ir ../supabase/instructor-performance-migration.sql
+\ir instructor-performance.sql

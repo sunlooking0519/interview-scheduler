@@ -212,11 +212,13 @@ export default async function MembersPage({ searchParams }: { searchParams: Prom
         {label} {accounts.filter(a => a.role === key).length}
       </Link>)}
       <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="#requests">승인대기 {requests.length}</Link>
+      <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="/admin/members/performance">강사별 실적 →</Link>
       <Link className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold" href="/admin/members/transfers">이관 내역 →</Link>
     </nav>
     <div className="grid gap-3 lg:grid-cols-2">{managers.map((manager) => { const recruited = teachersByRecruiter.get(manager.id) ?? []; const sales = salesByManager.get(manager.id) ?? []; return <article key={manager.id} className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-xs font-bold text-indigo-700">중간관리자 · {staffStates[selected]}</p><h3 className="mt-1 font-bold text-slate-950">{manager.name || manager.email}</h3><p className="text-xs text-slate-500">{manager.email}</p></div><span className="rounded-full bg-indigo-100 px-3 py-1 text-sm font-bold text-indigo-800">채용 {recruited.length}명</span></div>
       {manager.statusChangedAt && <p className="mt-2 text-xs text-slate-600">상태 변경 {dateLabel(manager.statusChangedAt)} · 처리자 {operators.get(manager.statusChangedBy ?? "") || "관리자"}</p>}
       {selected !== "instructor" && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">접근 차단 중 · 아래 배정 학교와 영업기관, 예정 면접의 인계 여부를 확인하세요.</p>}
+      <Link className="mt-3 inline-block text-sm font-semibold text-indigo-700" href={`/admin/members/performance?member=${manager.id}`}>개인 실적 보기 →</Link>
       <StatusControls account={manager} />
       <InterviewTransfer from={{ id: manager.id, name: manager.name || manager.email }} targets={recipients.filter(t => t.id !== manager.id)} />
       {readiness.data === true && !salesError && sales.length > 0 && <WorkTransfer kind="sales"
