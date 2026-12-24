@@ -2787,3 +2787,49 @@ test("batch PDF preview allows only listed proposals and keeps library access se
   assert.equal(response.headers.get("Cache-Control"), "private, no-store");
   assert.equal(await response.text(), "%PDF-test");
 });
+
+test("batch draft follows the template and eligible recipient without changing delivery targets", () => {
+  const state = [];
+  let index;
+  const { default: Batch } = load("src/app/admin/proposals/batch/batch.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    react: {
+      useRef: () => ({}),
+      useState(initial) {
+        const key = index++;
+        return [state[key] ?? initial, value => { state[key] = value; }];
+      },
+    },
+    "@/features/admin/mail-template": load("src/features/admin/mail-template.ts", {}),
+    "@/features/admin/proposal-batch": load("src/features/admin/proposal-batch.ts", {}),
+    "@/features/admin/school-filters": load("src/features/admin/school-filters.ts", {}),
+  });
+  const options = {
+    files: [{ id: "pdf", title: "진로 캠프" }],
+    templates: ["첫", "둘"].map(name => ({ name, revision: name, subject: name+" {제안서명}", body: "{기관명} {담당자명}님" })),
+    rows: ["a", "a", "b"].map((id,i) => ({
+      revision: String(i), kind: "school", organization: "학교"+i, contact: i ? "김선생" : null,
+      email: id+"@example.org", state: "approved", previous: [],
+    })),
+  };
+  function render() {
+    index = 0;
+    return Batch({options, address: "sender@example.org"});
+  }
+  function controls(node) {
+    if (Array.isArray(node)) return node.flatMap(controls);
+    return node?.props ? [node.props, ...controls(node.props.children)] : [];
+  }
+  const html = () => renderToStaticMarkup(render());
+  assert.match(html(), /첫 진로 캠프/);
+  assert.match(html(), /\{기관명\} \{담당자명\}님/);
+  controls(render()).find(p => p.value === "첫").onChange({target:{value:"둘"}});
+  controls(render()).find(p => p.children === "검색 결과 중 발송 가능 전체 선택").onClick();
+  assert.match(html(), /둘 진로 캠프/);
+  assert.match(html(), /학교0 담당자님/);
+  const picker = controls(render()).find(p => p.value === "0" && p.onChange);
+  assert.equal(picker.children.length, 2);
+  picker.onChange({target:{value:"2"}});
+  assert.match(html(), /학교2 김선생님/);
+  assert.match(html(), /발송 대상 2명/);
+});

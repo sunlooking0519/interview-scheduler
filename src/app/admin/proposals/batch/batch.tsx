@@ -23,6 +23,7 @@ type Props = {
 export default function Batch({options: {files, templates, rows}, address, sendAction}: Props) {
   const [fileId, chooseFile] = useState(files[0]?.id);
   const [revision, chooseTemplate] = useState(templates[0]?.revision);
+  const [draftId, setDraftId] = useState("");
   const [preview, setPreview] = useState(false);
   const [kind, filter] = useState("");
   const [level, setLevel] = useState("");
@@ -43,6 +44,13 @@ export default function Batch({options: {files, templates, rows}, address, sendA
     [r.organization,r.contact,r.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const plan = planBatch(rows.filter(r => ids.has(r.revision)), fileId);
   const targets = plan.filter(p => !p.reason);
+  const recipient = targets.find(({row}) => row.revision === draftId)?.row ?? targets[0]?.row;
+  const draft = personalize(template, {
+    organization: recipient?.organization ?? "{기관명}",
+    contact: recipient ? recipient.contact : "{담당자명}",
+    title: file.title,
+    address,
+  });
   const available = (r: Recipient) => r.state === "approved" && !r.previous.includes(fileId);
   const visible = editing ? shown.map(row => ({row,reason: available(row) ? null :
     row.state === "approved" ? "previous" : row.state})) : plan;
@@ -93,7 +101,21 @@ export default function Batch({options: {files, templates, rows}, address, sendA
         className="h-[65vh] w-full rounded-xl border border-slate-200"/>}
     </div>
     {file.guidance && <p className="break-words text-sm">{file.guidance}</p>}
-    <p className="text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
+    <section aria-label="메일 초안" className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
+      <h2 className="font-bold text-indigo-800">메일 초안</h2>
+      <p className="break-all text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
+      {recipient ? <label className="grid gap-1 text-sm font-medium">미리볼 수신자 (발송 대상은 변경되지 않습니다)
+        <select className={field+" w-full"} value={recipient.revision} onChange={e => setDraftId(e.target.value)}>
+          {targets.map(({row}) => <option key={row.revision} value={row.revision}>
+            {row.organization} · {row.contact || "담당자"} · {row.email}
+          </option>)}
+        </select>
+      </label> : <p className="text-sm text-slate-600">아래에서 수신자를 선택하면 기관명과 담당자명이 반영됩니다.</p>}
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <h3 className="break-words font-semibold"><span className="mr-3 text-sm text-slate-500">제목</span>{draft.subject}</h3>
+        <p className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-slate-200 pt-3 text-sm leading-6">{draft.body}</p>
+      </div>
+    </section>
     {editing && <>
       <p className="text-sm text-slate-600">이메일이 등록된 담당자만 표시합니다. 동일 제안서 발송 이력이 있는 주소는 제외하며, 중복 주소는 검토 단계에서 목록의 첫 항목만 남깁니다.</p>
       <div className="flex flex-wrap items-center gap-3">
