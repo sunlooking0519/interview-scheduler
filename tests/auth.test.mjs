@@ -2679,6 +2679,7 @@ test("mixed contact statuses are displayed separately from approved sending choi
     templates: [{ name: "test" }], files: [{ id: "pdf" }], recipients: [{ revision: "ok" }],
   };
   const { ProposalSend } = load("src/features/admin/components/proposal-send.tsx", {
+    "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
     "next/link": { default: "a" }, "next/cache": {},
     "../mail-template": load("src/features/admin/mail-template.ts", {}),
     "react/jsx-runtime": jsxRuntime, "../../../../lib/supabase/service": {}, "@/server/naver-smtp": {},
@@ -2801,6 +2802,7 @@ test("batch draft follows the template and eligible recipient without changing d
   const state = [];
   let index;
   const { default: Batch } = load("src/app/admin/proposals/batch/batch.tsx", {
+    "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
     "react/jsx-runtime": jsxRuntime,
     react: {
       useRef: () => ({}),
@@ -2853,7 +2855,7 @@ test("batch reserves one delivery only after validating every attachment", async
     files: [{id:"main", title:"캠프"}, {id:"intro", title:"소개"}],
     templates: [{revision:"t", name:"메일", subject:"{제안서명}", body:"내용"}],
   };
-  let invalid = true, reservations = 0, sent = 0;
+  let invalid = true, large = false, reservations = 0, sent = 0;
   const db = {
     rpc(name, params) {
       reservations++;
@@ -2867,6 +2869,7 @@ test("batch reserves one delivery only after validating every attachment", async
     select() { return this; }, single() { return {}; },
   };
   const { sendBatchItem } = load("src/features/admin/components/proposal-send.tsx", {
+    "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
     "next/link": {}, "next/cache": {}, "./proposal-form": {}, "react/jsx-runtime": jsxRuntime,
     "../mail-template": load("src/features/admin/mail-template.ts", {}),
     "@/server/admin-auth": { requireSalesStaff: async () => ({
@@ -2874,7 +2877,7 @@ test("batch reserves one delivery only after validating every attachment", async
     }) },
     "../../../../lib/supabase/service": { createServiceClient: () => ({
       schema: () => db, storage: { from: () => ({ download: path => ({
-        data: new Blob([invalid && path === "intro.pdf" ? "bad" : "%PDF-"+path]),
+        data: new Blob([invalid && path === "intro.pdf" ? "bad" : "%PDF-"+path, large ? new Uint8Array(8*1024*1024) : ""]),
       }) }) },
     }) },
     "@/server/naver-smtp": { mailConfiguration: () => "ready", submitProposal(email, message, files) {
@@ -2889,6 +2892,9 @@ test("batch reserves one delivery only after validating every attachment", async
     file:"main",title:"캠프",template:"t",confirm:"yes",extraFile:"intro",extraTitle:"소개"})) form.set(key,value);
   assert.equal(await sendBatchItem(form), "file");
   invalid = false;
+  large = true;
+  assert.equal(await sendBatchItem(form), "oversize");
+  large = false;
   form.set("extraFile","main");
   assert.equal(await sendBatchItem(form), "changed");
   form.set("extraFile","intro");
@@ -2899,4 +2905,44 @@ test("batch reserves one delivery only after validating every attachment", async
   assert.equal(await sendBatchItem(form), "accepted");
   assert.equal(reservations,1);
   assert.equal(sent,1);
+});
+
+test("proposal registration validates private uploads before publishing a library entry", async () => {
+  let file, inserted, moved, removed;
+  const storage = {
+    createSignedUploadUrl(path, opts) {
+      assert.equal(opts.upsert, false);
+      return { data: { token: "upload-only" } };
+    },
+    download(path) { assert.equal(path, ticket.path); return { data: file }; },
+    move(path, dest) { assert.equal(path, ticket.path); moved = dest; return {}; },
+    remove(paths) { removed = paths[0]; },
+  };
+  const { prepareUpload, finishUpload } = load("src/app/admin/proposals/upload-actions.ts", {
+    "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
+    "@/server/admin-auth": { requireAdmin: async () => ({
+      user: {id:"admin"}, supabase: { schema: () => ({ from: () => ({
+        insert(entry) { inserted = entry; return {}; },
+      }) }) },
+    }) },
+    "../../../../lib/supabase/service": { createServiceClient: () => ({ storage: { from(bucket) {
+      assert.equal(bucket, "private-proposals");
+      return storage;
+    } } }) },
+  });
+  const ticket = await prepareUpload();
+  assert.equal(ticket.path, "incoming/admin/"+ticket.id+".pdf");
+  assert.equal(await finishUpload("../wrong", "제목", ""), "invalid");
+  const finish = () => finishUpload(ticket.id, "소개서", "");
+  file = new Blob(["%PDF-1.7 truncated"], { type: "application/pdf" });
+  assert.equal(await finish(), "invalid");
+  assert.equal(removed, ticket.path);
+  const pdf = n => new Blob(["%PDF-",new Uint8Array(n-10),"%%EOF"], {type:"application/pdf"});
+  file = pdf(16*1024*1024+1);
+  assert.equal(await finish(), "invalid");
+  assert.equal(moved, undefined);
+  file = pdf(16*1024*1024);
+  assert.equal(await finish(), "uploaded");
+  assert.equal(moved, ticket.id+".pdf");
+  assert.equal(inserted.id, ticket.id);
 });

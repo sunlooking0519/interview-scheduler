@@ -23,8 +23,8 @@ create trigger proposal_delete_guard before delete on scheduler.sales_proposals
 for each row execute function scheduler.guard_proposal_delete();
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('private-proposals','private-proposals',false,4194304,array['application/pdf'])
-on conflict(id) do update set public=false;
+values ('private-proposals','private-proposals',false,16777216,array['application/pdf'])
+on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit;
 drop policy if exists block_proposal_files on storage.objects;
 create policy block_proposal_files on storage.objects as restrictive for all to anon,authenticated
 using (bucket_id <> 'private-proposals') with check (bucket_id <> 'private-proposals');

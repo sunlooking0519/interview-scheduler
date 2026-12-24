@@ -8,7 +8,7 @@ export type Options = {
   templates: MailTemplate[];
   organization: string;
   recipients: { revision: string; contact: string | null; email: string }[];
-  files: { id: string; title: string; guidance: string }[];
+  files: { id: string; title: string; guidance: string; bytes?: number | null }[];
 };
 const messages: Record<string, string> = {
   accepted: "네이버 메일 서버에 발송이 접수됐습니다.",

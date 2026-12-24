@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { proposalLimit, formatSize } from "@/features/admin/proposal-size";
 import { schoolLevels } from "@/features/admin/school-filters";
 import { personalize, senderName } from "@/features/admin/mail-template";
 import type { Options } from "@/features/admin/components/proposal-form";
@@ -9,7 +10,7 @@ import { planBatch, type Recipient } from "@/features/admin/proposal-batch";
 const label: Record<string,string> = {
   approved: "승인", pending: "승인 대기", rejected: "반려", blocked: "승인 불가",
   previous: "기존 발송 또는 확인 중", duplicate: "중복", accepted: "네이버 접수",
-  changed: "정보 변경 · 재확인", failed: "발송 실패", file: "PDF 오류",
+  changed: "정보 변경 · 재확인", failed: "발송 실패", file: "PDF 오류", oversize: "첨부 합계 16MB 초과",
   unknown: "결과 불명 · 재발송 금지", unrecorded: "접수 후 저장 실패 · 재발송 금지",
 };
 const button = "rounded-xl bg-indigo-700 px-4 py-3 text-sm font-bold text-white disabled:opacity-40";
@@ -40,6 +41,8 @@ export default function Batch({options: {files, templates, rows}, address, sendA
 
   const extras = files.filter(f => extraIds.includes(f.id));
   const attachments = [file, ...extras];
+  const totalBytes = attachments.reduce((sum, item) => sum + (item.bytes ?? 0), 0);
+  const tooLarge = totalBytes > proposalLimit;
   const preview = attachments.find(f => f.id === previewId);
   const previewUrl = (id: string) => "/admin/proposals/file?batch&id=" + encodeURIComponent(id);
   const editing = step === "select";
@@ -62,7 +65,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const accepted = outcomes.filter(s => s === "accepted" || s === "unrecorded").length;
 
   async function run() {
-    if (busy.current || step !== "review" || !file) return;
+    if (busy.current || step !== "review" || tooLarge || !file) return;
     busy.current = true;
     change("running");
     for (const {row} of targets) {
@@ -121,6 +124,8 @@ export default function Batch({options: {files, templates, rows}, address, sendA
     </fieldset>}
     <section className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
       <h2 className="font-bold">첨부 PDF {attachments.length}개 · 한 통에 함께 발송</h2>
+      <p>첨부 합계 {attachments.every(item => item.bytes != null) ? formatSize(totalBytes) : "확인 필요"} / 최대 16MB</p>
+      {tooLarge && <p role="alert" className="font-semibold text-red-700">첨부 합계가 16MB를 초과했습니다. 추가 제안서를 해제하거나 용량을 줄여 주세요.</p>}
       {attachments.map((item, i) => <div key={item.id}>
         <div className="flex flex-wrap items-center gap-3">
           <span className="min-w-0 flex-1 basis-48 break-words">{i ? "추가" : "기본"} · {item.title}</span>
@@ -168,7 +173,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
     </>}
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-indigo-50 p-4">
       <strong aria-live="polite">{ids.size}명 선택 · 중복 제외 {ids.size-targets.length}명 · 발송 대상 {targets.length}명</strong>
-      {editing && <button className={button} disabled={!targets.length} onClick={() => change("review")}>발송 전 검토 →</button>}
+      {editing && <button className={button} disabled={!targets.length || tooLarge} onClick={() => change("review")}>발송 전 검토 →</button>}
       {step === "review" && <button className={field} onClick={() => change("select")}>선택 수정</button>}
       {step === "running" && <button className={field} onClick={() => {stop.current=true;}}>현재 건 이후 중단</button>}
       {step === "done" && <button className={field} onClick={() => location.reload()}>목록 새로고침</button>}

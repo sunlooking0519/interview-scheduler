@@ -5,8 +5,10 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
  if not scheduler.active_transfer_staff() then raise insufficient_privilege; end if;
  return jsonb_build_object(
- 'files',coalesce((select jsonb_agg(jsonb_build_object('id',id,'title',title,'guidance',guidance) order by created_at desc)
-   from scheduler.proposal_library where enabled),'[]'::jsonb),
+ 'files',coalesce((select jsonb_agg(jsonb_build_object('id',id,'title',title,'guidance',guidance,
+     'bytes',(select (o.metadata->>'size')::bigint from storage.objects o
+       where o.bucket_id='private-proposals' and o.name=f.id::text||'.pdf')) order by created_at desc)
+   from scheduler.proposal_library f where enabled),'[]'::jsonb),
  'templates',coalesce((select jsonb_agg(jsonb_build_object('revision',revision,'name',name,
    'subject',subject,'body',body) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb),
  'rows',coalesce((select jsonb_agg(jsonb_build_object(

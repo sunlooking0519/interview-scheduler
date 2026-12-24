@@ -1,3 +1,4 @@
+import { proposalLimit } from "@/features/admin/proposal-size";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
 import { personalize, validTemplate } from "../mail-template";
@@ -56,9 +57,12 @@ async function deliver(kind: string, org: string, request: string, form: FormDat
     attachments.push(extra);
   }
   const pdfs = [];
+  let bytes = 0;
   for (const item of attachments) {
     const { data } = await service.storage.from("private-proposals").download(item.id + ".pdf");
-    if (!data || data.size > 4194304 || await data.slice(0,5).text() !== "%PDF-") return "file";
+    if (!data || await data.slice(0,5).text() !== "%PDF-") return "file";
+    bytes += data.size;
+    if (bytes > proposalLimit) return "oversize";
     pdfs.push({ title: item.title, content: Buffer.from(await data.arrayBuffer()) });
   }
   const reserve = extraIds.length ? "reserve_batch_attachments" : batch ? "reserve_batch_proposal" : "reserve_template_proposal";

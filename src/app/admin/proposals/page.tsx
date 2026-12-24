@@ -1,3 +1,4 @@
+import Upload from "./upload";
 import Link from "next/link";
 import { requireAdmin } from "@/server/admin-auth";
 import { redirect } from "next/navigation";
@@ -23,7 +24,7 @@ async function checkMail() {
 const messages = {
   uploaded: "등록했습니다. 내용을 확인한 뒤 발송용으로 지정하세요.",
   saved: "변경 사항을 저장했습니다.",
-  invalid: "제목과 파일을 확인하세요. 최대 4MB의 PDF만 등록할 수 있습니다.",
+  invalid: "제목과 파일을 확인하세요. 최대 16MB의 PDF만 등록할 수 있습니다.",
   error: "저장하지 못했습니다. 보관함 설정과 접근 권한을 확인하세요.",
 };
 const field = "mt-1 block w-full rounded-xl border border-slate-300 bg-white p-3 text-sm";
@@ -67,12 +68,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">
       <aside className="min-w-0 space-y-4">
-        <form className={panel} method="post" encType="multipart/form-data" action="/admin/proposals/file">
+        <Upload disabled={!!error}>
           <h2 className="text-xl font-bold">새 제안서 등록</h2>
           <Fields />
-          <label className="block text-sm font-semibold">PDF 원본 · 최대 4MB<input className={field} type="file" name="pdf" required accept="application/pdf" /></label>
-          <button className={button} disabled={!!error}>비공개로 등록</button>
-        </form>
+        </Upload>
         <section className="rounded-2xl bg-slate-100 p-5 text-sm">
           <h2 className="font-bold">총국 공식 메일</h2>
           <p className="my-2">발신 및 회신 예정 주소<br/>{officialMail}</p>
