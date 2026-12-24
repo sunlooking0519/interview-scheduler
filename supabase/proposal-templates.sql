@@ -10,9 +10,11 @@ create table if not exists scheduler.proposal_templates (
  updated_at timestamptz not null default now(),
  updated_by uuid default auth.uid()
 );
+alter table scheduler.proposal_templates add column if not exists card text
+ check (card is null or (octet_length(card)<=400000 and card ~ '^/9j/[A-Za-z0-9+/]+={0,2}$'));
 alter table scheduler.proposal_templates enable row level security;
 revoke all on scheduler.proposal_templates from public,anon,authenticated;
-grant select,insert(name,subject,body,enabled),update(name,subject,body,enabled) on scheduler.proposal_templates to authenticated;
+grant select,insert(name,subject,body,enabled,card),update(name,subject,body,enabled,card) on scheduler.proposal_templates to authenticated;
 drop policy if exists template_admin on scheduler.proposal_templates;
 create policy template_admin on scheduler.proposal_templates for all to authenticated
 using(scheduler.can_read_work_transfers()) with check(scheduler.can_read_work_transfers());
@@ -51,7 +53,7 @@ begin
    case when p_kind='school' then (select name from scheduler.schools where id=p_org)
    else (select name from scheduler.sales_organizations where id=p_org) end,
    'templates',coalesce((select jsonb_agg(jsonb_build_object('revision',revision,'name',name,
-   'subject',subject,'body',body) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb));
+   'subject',subject,'body',body,'card',card) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb));
 end $$;
 revoke all on function scheduler.proposal_mail_options(text,uuid) from public,anon;
 grant execute on function scheduler.proposal_mail_options(text,uuid) to authenticated;

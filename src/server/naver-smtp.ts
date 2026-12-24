@@ -34,10 +34,14 @@ export async function verifyNaver() {
   }
 }
 
-export async function submitProposal(email: string, message: { subject: string; body: string }, pdfs: { title: string; content: Buffer }[]) {
+export async function submitProposal(email: string, message: { subject: string; body: string }, pdfs: { title: string; content: Buffer }[], card?: string | null) {
   if (mailConfiguration() !== "ready") return "failed";
   const transport = naverTransport();
   try {
+    const cid = crypto.randomUUID() + "@proposal.local";
+    const html = card ? message.body.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;").replace(/\r\n?|\n/g, "<br>") +
+      `<br><br><img src="cid:${cid}" alt="발신자 명함" width="480" style="max-width:100%;height:auto">` : undefined;
     const result = await transport.sendMail({
       from: { name: senderName, address: officialMail },
       replyTo: officialMail,
@@ -45,11 +49,15 @@ export async function submitProposal(email: string, message: { subject: string; 
       envelope: { from: officialMail, to: [email] },
       subject: message.subject.replace(/[\r\n]+/g, " "),
       text: message.body,
-      attachments: pdfs.map(({ title, content }, index) => ({
+      html,
+      attachments: [...pdfs.map(({ title, content }, index) => ({
         content, contentType: "application/pdf",
         filename: pdfs.length === 1 ? "제안서.pdf" :
           `${index + 1}_${title.replace(/[\\/:*?"<>|\r\n]/g, "_").replace(/\.pdf$/i, "")}.pdf`,
-      })),
+      })), ...(card ? [{
+        filename: "명함.jpg", contentType: "image/jpeg", content: Buffer.from(card, "base64"),
+        cid, contentDisposition: "inline" as const,
+      }] : [])],
       disableFileAccess: true, disableUrlAccess: true,
     });
     return result.accepted.length === 1 ? "accepted" : "failed";

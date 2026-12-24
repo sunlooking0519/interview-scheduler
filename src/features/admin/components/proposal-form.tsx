@@ -1,5 +1,6 @@
 "use client";
 
+import { MailCard } from "@/features/admin/components/mail-card";
 import { useActionState, useState } from "react";
 
 import { senderName, personalize, type MailTemplate } from "../mail-template";
@@ -63,6 +64,7 @@ export function ProposalForm({ choices, address, send }: {
       <p className="break-all font-bold">받는 사람 · {person.email}</p>
       <p className="break-words">제목 · {message.subject}</p>
       <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-4 leading-6">{message.body}</p>
+      <MailCard card={template?.card}/>
       <p>선택한 PDF는 서버에서 자동 첨부됩니다. 같은 주소에 같은 파일은 10분 내 다시 보낼 수 없습니다.</p>
       <label className="block"><input required type="checkbox" name="confirm" value="yes"/> 수신자, 메일 내용과 제안서를 확인했습니다.</label>
       <button disabled={pending} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{pending ? "발송 중…" : "제안서 메일 발송"}</button>

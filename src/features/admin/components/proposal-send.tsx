@@ -74,7 +74,7 @@ async function deliver(kind: string, org: string, request: string, form: FormDat
   });
   if (error) return error.code === "23505" ? "duplicate" : "changed";
   if (!email) return "duplicate";
-  const status = await submitProposal(email, message, pdfs);
+  const status = await submitProposal(email, message, pdfs, template.card);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
   if (!batch) revalidatePath("/admin/proposals/history");
   if (!batch) revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);

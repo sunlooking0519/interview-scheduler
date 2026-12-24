@@ -1,5 +1,6 @@
 "use client";
 
+import { MailCard } from "@/features/admin/components/mail-card";
 import { useRef, useState } from "react";
 import { proposalLimit, formatSize } from "@/features/admin/proposal-size";
 import { schoolLevels } from "@/features/admin/school-filters";
@@ -153,6 +154,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <h3 className="break-words font-semibold"><span className="mr-3 text-sm text-slate-500">제목</span>{draft.subject}</h3>
         <p className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-slate-200 pt-3 text-sm leading-6">{draft.body}</p>
+        <MailCard card={template.card}/>
       </div>
     </section>
     {editing && <>
@@ -201,6 +203,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
           {message && <details className="mt-2 break-words rounded-lg bg-slate-50 p-3">
             <summary className="cursor-pointer">{message.subject}</summary>
             <p className="mt-3 whitespace-pre-wrap">{message.body}</p>
+            <MailCard card={template.card}/>
           </details>}
         </li>;
       })}

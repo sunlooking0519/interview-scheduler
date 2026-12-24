@@ -2618,13 +2618,14 @@ test("recipient review requires admin and withholds approval controls for blocke
 test("proposal mail uses one approved envelope address and a server-only PDF", async (t) => {
   const { default: mailer } = await import("nodemailer");
   const transport = mailer.createTransport({ streamTransport: true, buffer: true });
-  let message;
+  let message, outgoing;
   const { submitProposal } = load("src/server/naver-smtp.ts", {
     "@/features/admin/mail-template": load("src/features/admin/mail-template.ts", {}),
     "server-only": {},
     nodemailer: { createTransport() {
       return { async sendMail(options) {
         assert.equal(options.from.name, "김경희");
+        outgoing = options;
         message = await transport.sendMail(options);
         return { accepted: message.envelope.to };
       }, close() {} };
@@ -2655,6 +2656,21 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   assert.equal(multi.match(/Content-Type: application\/pdf/g)?.length, 2);
   assert.ok(multi.includes(pdf.toString("base64")));
   assert.ok(multi.includes(intro.toString("base64")));
+  assert.equal(outgoing.html, undefined);
+  const card = Buffer.from([255,216,255,224,0,1,255,217]).toString("base64");
+  await submitProposal("one@example.org", { subject:"교육", body:"A & B\n<기관>" },
+    [{ title:"캠프", content:pdf }], card);
+  const inline = outgoing.attachments[1];
+  assert.equal(inline.contentDisposition, "inline");
+  assert.equal(inline.content.toString("base64"), card);
+  assert.ok(outgoing.html.startsWith("A &amp; B<br>&lt;기관&gt;"));
+  assert.ok(outgoing.html.includes('src="cid:' + inline.cid + '"'));
+  const signed = message.message.toString();
+  assert.ok(signed.includes("Content-ID: <"+inline.cid+">"));
+  assert.match(signed, /Content-Type: multipart\/related/i);
+  assert.match(signed, /Content-Type: text\/plain/i);
+  assert.match(signed, /Content-Type: image\/jpeg/i);
+  assert.ok(signed.includes(pdf.toString("base64")));
 });
 
 test("proposal badge links to pending reviews only for admins with outstanding work", () => {
@@ -2802,6 +2818,7 @@ test("batch draft follows the template and eligible recipient without changing d
   const state = [];
   let index;
   const { default: Batch } = load("src/app/admin/proposals/batch/batch.tsx", {
+    "@/features/admin/components/mail-card": { MailCard: () => null },
     "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
     "react/jsx-runtime": jsxRuntime,
     react: {
@@ -2853,7 +2870,7 @@ test("batch reserves one delivery only after validating every attachment", async
   const data = {
     organization: "학교", recipients: [{ revision: "r", contact: null }],
     files: [{id:"main", title:"캠프"}, {id:"intro", title:"소개"}],
-    templates: [{revision:"t", name:"메일", subject:"{제안서명}", body:"내용"}],
+    templates: [{revision:"t", name:"메일", subject:"{제안서명}", body:"내용", card:"stored-card"}],
   };
   let invalid = true, large = false, reservations = 0, sent = 0;
   const db = {
@@ -2880,7 +2897,8 @@ test("batch reserves one delivery only after validating every attachment", async
         data: new Blob([invalid && path === "intro.pdf" ? "bad" : "%PDF-"+path, large ? new Uint8Array(8*1024*1024) : ""]),
       }) }) },
     }) },
-    "@/server/naver-smtp": { mailConfiguration: () => "ready", submitProposal(email, message, files) {
+    "@/server/naver-smtp": { mailConfiguration: () => "ready", submitProposal(email, message, files, card) {
+      assert.equal(card, "stored-card");
       sent++;
       assert.equal(message.subject, "캠프");
       assert.equal(files.map(f => f.content.toString()).join(), "%PDF-main.pdf,%PDF-intro.pdf");

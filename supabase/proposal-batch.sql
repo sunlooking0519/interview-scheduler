@@ -10,7 +10,7 @@ begin
        where o.bucket_id='private-proposals' and o.name=f.id::text||'.pdf')) order by created_at desc)
    from scheduler.proposal_library f where enabled),'[]'::jsonb),
  'templates',coalesce((select jsonb_agg(jsonb_build_object('revision',revision,'name',name,
-   'subject',subject,'body',body) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb),
+   'subject',subject,'body',body,'card',card) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb),
  'rows',coalesce((select jsonb_agg(jsonb_build_object(
    'revision',r.revision,'org',r.organization_id,'kind',r.kind,'level',s.level,'organization',coalesce(s.name,o.name),
    'email',r.email,'contact',r.contact,'state',case when scheduler.recipient_block(r.email) is null then r.state else 'blocked' end,

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/server/admin-auth";
 import { officialMail } from "@/server/naver-smtp";
-import { validTemplate } from "@/features/admin/mail-template";
+import { cardLimit, validTemplate } from "@/features/admin/mail-template";
 import { Editor } from "./editor";
 
 const path = "/admin/proposals/templates";
@@ -11,7 +11,14 @@ async function save(form: FormData) {
   "use server";
   const { supabase } = await requireAdmin();
   const field = (key: string) => String(form.get(key) ?? "").trim().replace(/\r\n/g, "\n");
-  const fields = { name: field("name"), subject: field("subject"), body: field("body"), enabled: form.has("enabled") };
+  const card = field("card") || null;
+  if (card) {
+    if (card.length > cardLimit || !card.startsWith("/9j/")) redirect(path + "?result=invalid");
+    const bytes = Buffer.from(card, "base64");
+    if (bytes.toString("base64") !== card || bytes.at(-2) !== 255 || bytes.at(-1) !== 217)
+      redirect(path + "?result=invalid");
+  }
+  const fields = { card, name: field("name"), subject: field("subject"), body: field("body"), enabled: form.has("enabled") };
   if (!validTemplate(fields)) redirect(path + "?result=invalid");
   const revision = field("revision");
   const table = supabase.schema("scheduler").from("proposal_templates");
@@ -25,7 +32,7 @@ async function save(form: FormData) {
 export default async function Templates({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
   const { supabase } = await requireAdmin();
   const { data, error } = await supabase.schema("scheduler").from("proposal_templates")
-    .select("name,subject,body,enabled,revision").order("updated_at",{ ascending: false });
+    .select("name,subject,body,enabled,revision,card").order("updated_at",{ ascending: false });
   const { result } = await searchParams;
   return <div className="space-y-5">
     <Link href="/admin/proposals" className="text-sm font-semibold text-indigo-700">← 제안서 보관함</Link>

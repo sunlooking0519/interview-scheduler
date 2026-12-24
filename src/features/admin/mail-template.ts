@@ -1,4 +1,5 @@
-export type MailTemplate = { name: string; subject: string; body: string; revision: string };
+export const cardLimit = 400_000;
+export type MailTemplate = { card?: string | null; name: string; subject: string; body: string; revision: string };
 export type MailContext = { organization: string; contact: string | null; title: string; address: string };
 export const senderName = "김경희";
 export const variables = ["기관명", "담당자명", "제안서명", "회사명", "총국명", "회신메일"] as const;
