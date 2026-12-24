@@ -3025,3 +3025,52 @@ test("fax combines PDFs in selection order with an optional cover, never a login
   assert.equal((await buildFax(job)).pages,2);
   await assert.rejects(buildFax({files:[{id:"missing"}]}),/권한/);
 });
+
+test("fax library picker preserves order, ignores unavailable IDs and caps the selection", () => {
+  const { selectedProposals, ProposalPicker } = load("src/app/admin/sales/fax/proposals.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+  });
+  const files = ["a","b","c","d","e"].map(id=>({id,title:"제안서 "+id}));
+  const ids = selectedProposals("b,removed,a,b,c,e,d",files);
+  assert.deepEqual([...ids],["b","a","c","e"]);
+  const html = renderToStaticMarkup(ProposalPicker({files,ids,select() {}}));
+  assert.equal(html.match(/checked=""/g)?.length,4);
+  assert.equal(html.match(/disabled=""/g)?.length,1);
+  assert.match(html,/미리보기/);
+});
+
+test("fax start page searches destinations without losing PDFs and clears a previous recipient", () => {
+  const state = [];
+  let index = 0;
+  const { StartFax } = load("src/app/admin/proposals/fax/start.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "../../sales/fax/proposals": {ProposalPicker: () => null},
+    react: {useState(initial) {
+      const key = index++;
+      return [state[key] ?? initial, value => {state[key]=value;}];
+    }},
+  });
+  const destinations = [
+    {kind:"school", id:"s", name:"한빛초등학교", area:"광주"},
+    {kind:"sales", id:"o", name:"미래센터", area:"전주"},
+  ];
+  function controls() {
+    index = 0;
+    function walk(node) {
+      if (Array.isArray(node)) return node.flatMap(walk);
+      return node?.props ? [node.props,...walk(node.props.children)] : [];
+    }
+    return walk(StartFax({files:[],destinations}));
+  }
+  const control = field => controls().find(field);
+  control(p=>p.select).select(["b","a"]);
+  control(p=>p.type==="search").onChange({target:{value:"광주"}});
+  assert.equal(controls().filter(p=>p.type==="radio").length,1);
+  control(p=>p.type==="radio").onChange();
+  assert.equal(control(p=>p.name==="kind").value,"school");
+  assert.equal(control(p=>p.name==="files").value,"b,a");
+  control(p=>p.type==="search").onChange({target:{value:"센터"}});
+  assert.equal(control(p=>p.name==="kind").value,"");
+  assert.equal(control(p=>p.type==="radio").value,"o");
+  assert.equal(control(p=>p.name==="files").value,"b,a");
+});

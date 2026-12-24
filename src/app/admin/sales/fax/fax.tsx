@@ -6,7 +6,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { extractFax } from "@/features/admin/sales-card-ocr";
 import { recognizeBusinessCard } from "@/features/admin/recognize-business-card";
 
-type Proposal = {id:string; title:string};
+import { ProposalPicker, selectedProposals, type Proposal } from "./proposals";
 export type Job = {
   id:string; number:string; organization:string; recipient:string; cover:boolean;
   files:Proposal[]; created_at:string;
@@ -26,15 +26,18 @@ function Submit({value, label, disabled=false}: {value:string; label:string; dis
   return <button name="action" value={value} disabled={disabled || pending} className={value==="failed"?button:primary}>{label}</button>;
 }
 
-export function Fax({workspace:w,action,suggestions}:{workspace:Workspace;action:Action;suggestions:string[]}) {
+export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;files:string;action:Action;suggestions:string[]}) {
   const [number,setNumber]=useState(w.number || "");
   const [reading,read]=useState(false);
   const [note,notify]=useState("");
-  const [ids,select]=useState<string[]>([]);
+  const initial = selectedProposals(files,w.files);
+  const changed = !!files && initial.join(",") !== files;
+  const [ids,select]=useState<string[]>(changed ? [] : initial);
   const digits=number.replace(/[\s()-]/g,"");
   if (w.job) return <Prepared job={w.job} action={action}/>;
   return <>
     <form className={panel} action={action}>
+      <input type="hidden" name="files" value={ids.join(",")}/>
       <label className="block font-bold">수신 팩스번호
         <input className={field} type="tel" name="number" value={number} disabled={reading} maxLength={24}
           placeholder="지역번호 포함" onChange={e=>setNumber(e.target.value)}/>
@@ -66,14 +69,8 @@ export function Fax({workspace:w,action,suggestions}:{workspace:Workspace;action
     </form>
     <form className={panel} action={action}>
       <input type="hidden" name="number" value={w.number || ""}/>
-      <h2 className="font-bold">팩스 자료 선택 · 최대 4개</h2>
-      <p className="text-sm">선택한 순서로 PDF 한 개를 만듭니다. 원본 합계 최대 32MB입니다. 휴대폰 팩스 앱에서 직접 발송하세요.</p>
-      {w.files.length===0 && <p>보관함에서 발송용 제안서를 먼저 지정하세요.</p>}
-      {w.files.map(f=><label key={f.id} className="flex items-center gap-2">
-        <input type="checkbox" checked={ids.includes(f.id)} disabled={ids.length>=4&&!ids.includes(f.id)}
-          onChange={e=>select(e.target.checked?[...ids,f.id]:ids.filter(id=>id!==f.id))}/>
-        {ids.includes(f.id) && (ids.indexOf(f.id)+1)+". "}{f.title}
-      </label>)}
+      {changed && !ids.length && <p role="alert">발송 가능한 자료가 변경되었습니다. 제안서를 다시 선택하세요.</p>}
+      <ProposalPicker files={w.files} ids={ids} select={select}/>
       {ids.map(id=><input key={id} type="hidden" name="pdf" value={id}/>)}
       <label className="block">수신 담당자 (선택)<input name="recipient" maxLength={60} className={field}/></label>
       <label className="block"><input name="cover" type="checkbox" defaultChecked/> 표지 추가 · 와이즈교육 김경희총국</label>

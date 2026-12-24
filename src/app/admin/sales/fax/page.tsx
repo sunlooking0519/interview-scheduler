@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { isAdmin } from "../../../../../lib/supabase/admin-role";
 import { requireSalesStaff } from "@/server/admin-auth";
 import { extractFax } from "@/features/admin/sales-card-ocr";
 import { Fax, type Workspace } from "./fax";
@@ -24,7 +25,8 @@ async function update(kind: string, org: string, job: string, form: FormData) {
   }
   if (action === "save") {
     const { error } = await db.rpc("save_fax_number", args);
-    redirect(home + (error ? "&result=error" : "&result=saved"));
+    const files = String(form.get("files") || "").slice(0,147);
+    redirect(home + "&files=" + encodeURIComponent(files) + (error ? "&result=error" : "&result=saved"));
   }
   if (job && (action === "sent" || action === "failed")) {
     const { error } = await db.rpc("record_fax", { p_job: job, p_result: action });
@@ -40,8 +42,8 @@ const messages: Record<string,string> = {
 };
 
 export default async function Page({ searchParams }: { searchParams: Promise<Record<string,string>> }) {
-  const { supabase } = await requireSalesStaff();
-  const { kind, org, job, result } = await searchParams;
+  const { supabase, user } = await requireSalesStaff();
+  const { kind, org, job, result, files } = await searchParams;
   const { data, error } = await supabase.schema("scheduler").rpc("fax_workspace", {
     p_kind: kind || null, p_org: org || null, p_job: job || null,
   });
@@ -63,9 +65,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const home = path + "?" + new URLSearchParams({kind:w.kind, org:w.org});
   return <div className="mx-auto max-w-3xl space-y-5 text-slate-900">
     <Link className="font-semibold text-indigo-700" href={`/admin/${w.kind==="school"?"schools":"sales"}/${w.org}`}>← 기관 상세</Link>
+    {isAdmin(user) && <Link className="ml-4 font-semibold text-indigo-700" href="/admin/proposals/fax">다른 기관에 팩스 발송 →</Link>}
     <h1 className="break-words text-2xl font-bold">{w.organization} · 팩스</h1>
     {Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-3">{messages[result]}</p>}
-    <Fax key={job || home + w.number} workspace={w} suggestions={[...suggestions]} action={update.bind(null,w.kind,w.org,job || "")}/>
+    <Fax files={typeof files === "string" ? files : ""} key={job || home + w.number + files} workspace={w} suggestions={[...suggestions]} action={update.bind(null,w.kind,w.org,job || "")}/>
     {job && <Link href={home} className="block text-indigo-700 underline">번호와 자료 다시 선택</Link>}
     <section className="space-y-3">
       <h2 className="font-bold">팩스 발송 이력 · 최근 30건 (직접 기록)</h2>

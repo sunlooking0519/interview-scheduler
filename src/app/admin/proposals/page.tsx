@@ -58,12 +58,15 @@ export default async function Library({ searchParams }: { searchParams: Promise<
     <header><p className="text-sm font-semibold text-indigo-700">최고관리자 전용</p>
       <h1 className="my-2 text-3xl font-bold">제안서 보관함</h1>
       <p className="text-sm text-slate-600">원본은 최고관리자만 열람할 수 있습니다. 수정한 PDF는 새 파일로 등록하고 이전 파일은 사용 중지하세요.</p>
-      <Link className="mt-4 inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
-      <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/templates">메일 양식 관리 →</Link>
-      <Link className="ml-3 mt-4 inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/history">발송 내역 →</Link>
-      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
-      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/follow-up">회신 및 후속 영업 →</Link>
-      <Link className="mt-3 inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/stats">발송 통계 →</Link>
+      <nav aria-label="제안서 관리 메뉴" className="mt-4 flex flex-wrap gap-2">
+        <Link className="inline-block rounded-xl bg-indigo-700 px-4 py-3 text-sm font-semibold text-white" href="/admin/proposals/recipients">수신 이메일 승인 관리 →</Link>
+        <Link className="inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/templates">메일 양식 관리 →</Link>
+        <Link className="inline-block rounded-xl border border-indigo-300 bg-white px-4 py-3 text-sm font-semibold text-indigo-700" href="/admin/proposals/history">발송 내역 →</Link>
+        <Link className="inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/batch">제안서 일괄 발송 →</Link>
+        <Link className="inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/fax">팩스 발송 →</Link>
+        <Link className="inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/follow-up">회신 및 후속 영업 →</Link>
+        <Link className="inline-flex rounded-xl border border-indigo-200 bg-white px-4 py-3 text-sm font-bold text-indigo-700" href="/admin/proposals/stats">발송 통계 →</Link>
+      </nav>
     </header>
     {result && Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-4">{messages[result as keyof typeof messages]}</p>}
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(22rem,30%)_minmax(0,1fr)]">
