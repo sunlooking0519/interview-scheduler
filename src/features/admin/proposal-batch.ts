@@ -1,6 +1,6 @@
 export type Recipient = {
   revision: string; kind: "school" | "sales"; org: string; organization: string;
-  email: string; contact: string | null; previous: string[];
+  level: string | null; email: string; contact: string | null; previous: string[];
   state: "approved" | "blocked" | "pending" | "rejected";
 };
 

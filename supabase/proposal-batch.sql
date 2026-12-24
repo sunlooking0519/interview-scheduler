@@ -10,7 +10,7 @@ begin
  'templates',coalesce((select jsonb_agg(jsonb_build_object('revision',revision,'name',name,
    'subject',subject,'body',body) order by name,id) from scheduler.proposal_templates where enabled),'[]'::jsonb),
  'rows',coalesce((select jsonb_agg(jsonb_build_object(
-   'revision',r.revision,'org',r.organization_id,'kind',r.kind,'organization',coalesce(s.name,o.name),
+   'revision',r.revision,'org',r.organization_id,'kind',r.kind,'level',s.level,'organization',coalesce(s.name,o.name),
    'email',r.email,'contact',r.contact,'state',case when scheduler.recipient_block(r.email) is null then r.state else 'blocked' end,
    'previous',array(select distinct d.proposal_id from scheduler.proposal_dispatches d
      join scheduler.proposal_library f on f.id=d.proposal_id and f.enabled

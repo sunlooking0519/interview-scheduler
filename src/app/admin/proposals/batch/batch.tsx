@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { schoolLevels } from "@/features/admin/school-filters";
 import { personalize, senderName } from "@/features/admin/mail-template";
 import type { Options } from "@/features/admin/components/proposal-form";
 import { planBatch, type Recipient } from "@/features/admin/proposal-batch";
@@ -23,6 +24,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const [fileId, chooseFile] = useState(files[0]?.id);
   const [revision, chooseTemplate] = useState(templates[0]?.revision);
   const [kind, filter] = useState("");
+  const [level, setLevel] = useState("");
   const [query, search] = useState("");
   const [ids, select] = useState(new Set<string>());
   const [step, change] = useState<"select"|"review"|"running"|"done">("select");
@@ -35,6 +37,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
 
   const editing = step === "select";
   const shown = rows.filter(r => (!kind || r.kind === kind) &&
+    (!level || (schoolLevels.find(value => value === r.level) ?? "기타") === level) &&
     [r.organization,r.contact,r.email].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const plan = planBatch(rows.filter(r => ids.has(r.revision)), fileId);
   const targets = plan.filter(p => !p.reason);
@@ -81,9 +84,14 @@ export default function Batch({options: {files, templates, rows}, address, sendA
     {editing && <>
       <p className="text-sm text-slate-600">이메일이 등록된 담당자만 표시합니다. 동일 제안서 발송 이력이 있는 주소는 제외하며, 중복 주소는 검토 단계에서 목록의 첫 항목만 남깁니다.</p>
       <div className="flex flex-wrap items-center gap-3">
-        <select aria-label="기관 구분" className={field} value={kind} onChange={e => filter(e.target.value)}>
+        <select aria-label="기관 구분" className={field} value={kind} onChange={e => { filter(e.target.value); setLevel(""); }}>
           <option value="">전체</option><option value="school">학교</option><option value="sales">영업기관</option>
         </select>
+        {kind === "school" && <select aria-label="학교급" className={field} value={level} onChange={e => setLevel(e.target.value)}>
+          <option value="">학교급 전체</option>
+          {schoolLevels.map(value => <option key={value}>{value}</option>)}
+          <option>기타</option>
+        </select>}
         <input className={field+" flex-1"} type="search" placeholder="기관명, 담당자, 이메일" aria-label="수신자 검색" value={query} onChange={e => search(e.target.value)}/>
         <button className={field} onClick={() => select(new Set([...ids,...shown.filter(available).map(r => r.revision)]))}>검색 결과 중 발송 가능 전체 선택</button>
         <button className={field} onClick={() => select(new Set())}>전체 해제</button>
