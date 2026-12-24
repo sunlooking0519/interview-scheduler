@@ -1,20 +1,23 @@
 "use client";
 
+import { schoolLevels } from "@/features/admin/school-filters";
 import { useState } from "react";
 import { ProposalPicker, type Proposal } from "../../sales/fax/proposals";
 
-export type Destination = { kind: "school" | "sales"; id: string; name: string; area: string };
+export type Destination = { kind: "school" | "sales"; id: string; name: string; level: string | null; area: string };
 const panel = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5";
 const field = "min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-sm";
 
 export function StartFax({files, destinations}: { files: Proposal[]; destinations: Destination[] }) {
   const [ids,select] = useState<string[]>([]);
   const [kind,filter] = useState("");
+  const [level,setLevel] = useState("");
   const [query,search] = useState("");
   const [selected,choose] = useState<Destination | null>(null);
   const [limit,show] = useState(20);
   const term = query.trim().toLowerCase();
   const matches = destinations.filter(d => (!kind || d.kind === kind) &&
+    (!level || (schoolLevels.find(value => value === d.level) ?? "기타") === level) &&
     (d.name+" "+d.area).toLowerCase().includes(term));
   const label = (d: Destination) => (d.kind === "school" ? "학교" : "영업기관")+" · "+d.name+(d.area ? " · "+d.area : "");
   return <form className="space-y-4" action="/admin/sales/fax" method="get">
@@ -24,12 +27,18 @@ export function StartFax({files, destinations}: { files: Proposal[]; destination
     </section>
     <section className={panel}>
       <h2 className="font-bold">수신 기관 선택</h2>
-      <div className="flex gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row">
         <select aria-label="기관 구분" className={field} value={kind}
-          onChange={e=>{filter(e.target.value); choose(null); show(20);}}>
+          onChange={e=>{filter(e.target.value); setLevel(""); choose(null); show(20);}}>
           <option value="">전체</option><option value="school">학교</option><option value="sales">영업기관</option>
         </select>
-        <input className={field+" flex-1"} type="search" aria-label="기관명 또는 지역 검색" placeholder="기관명 또는 지역 검색"
+        {kind === "school" && <select aria-label="학교급" className={field} value={level}
+          onChange={e=>{setLevel(e.target.value); choose(null); show(20);}}>
+          <option value="">학교급 전체</option>
+          {schoolLevels.map(value => <option key={value}>{value}</option>)}
+          <option value="기타">기타</option>
+        </select>}
+        <input className={field+" sm:flex-1"} type="search" aria-label="기관명 또는 지역 검색" placeholder="기관명 또는 지역 검색"
           value={query} onChange={e=>{search(e.target.value); choose(null); show(20);}}/>
       </div>
       <p className="text-sm text-slate-600" role="status">{matches.length ? matches.length+"곳" : "검색 결과가 없습니다."}</p>

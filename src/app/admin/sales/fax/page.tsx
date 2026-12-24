@@ -63,7 +63,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     }
   }
   const home = path + "?" + new URLSearchParams({kind:w.kind, org:w.org});
-  return <div className="mx-auto max-w-3xl space-y-5 text-slate-900">
+  return <div className="w-full min-w-0 space-y-5 text-slate-900">
     <Link className="font-semibold text-indigo-700" href={`/admin/${w.kind==="school"?"schools":"sales"}/${w.org}`}>← 기관 상세</Link>
     {isAdmin(user) && <Link className="ml-4 font-semibold text-indigo-700" href="/admin/proposals/fax">다른 기관에 팩스 발송 →</Link>}
     <h1 className="break-words text-2xl font-bold">{w.organization} · 팩스</h1>
