@@ -1,7 +1,7 @@
 import { proposalLimit } from "@/features/admin/proposal-size";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { personalize, validTemplate } from "../mail-template";
+import { defaultCard, personalize, validTemplate } from "../mail-template";
 import { requireSalesStaff } from "@/server/admin-auth";
 import { createServiceClient } from "../../../../lib/supabase/service";
 import { mailConfiguration, officialMail, submitProposal } from "@/server/naver-smtp";
@@ -39,6 +39,9 @@ async function deliver(kind: string, org: string, request: string, form: FormDat
   const file = choices?.files.find(f => f.id === form.get("file") && f.title === form.get("title"));
   const template = choices?.templates.find(t => t.revision === form.get("template"));
   if (!choices || !template || !validTemplate(template) || !recipient || !file || form.get("confirm") !== "yes") return "changed";
+  const requested = form.get("cardSlot");
+  const slot = requested ?? defaultCard(template);
+  if ((slot !== "card" && slot !== "card2") || (requested && !template[slot])) return "changed";
   if (mailConfiguration() !== "ready") return "failed";
   const message = personalize(template, {
     organization: choices.organization, contact: recipient.contact, title: file.title, address: officialMail,
@@ -74,7 +77,7 @@ async function deliver(kind: string, org: string, request: string, form: FormDat
   });
   if (error) return error.code === "23505" ? "duplicate" : "changed";
   if (!email) return "duplicate";
-  const status = await submitProposal(email, message, pdfs, template.card);
+  const status = await submitProposal(email, message, pdfs, template[slot]);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
   if (!batch) revalidatePath("/admin/proposals/history");
   if (!batch) revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);

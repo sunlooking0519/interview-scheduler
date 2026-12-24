@@ -1,10 +1,10 @@
 "use client";
 
-import { MailCard } from "@/features/admin/components/mail-card";
+import { MailCard, CardPicker } from "@/features/admin/components/mail-card";
 import { useRef, useState } from "react";
 import { proposalLimit, formatSize } from "@/features/admin/proposal-size";
 import { schoolLevels } from "@/features/admin/school-filters";
-import { personalize, senderName } from "@/features/admin/mail-template";
+import { defaultCard, type CardSlot, personalize, senderName } from "@/features/admin/mail-template";
 import type { Options } from "@/features/admin/components/proposal-form";
 import { planBatch, type Recipient } from "@/features/admin/proposal-batch";
 
@@ -37,7 +37,9 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const stop = useRef(false);
   const busy = useRef(false);
   const file = files.find(f => f.id === fileId);
+  const [selectedCard, setCard] = useState<CardSlot | null>(null);
   const template = templates.find(t => t.revision === revision);
+  const slot = selectedCard ?? (template ? defaultCard(template) : "card");
   if (!file || !template) return <p>최고관리자가 발송용 제안서와 메일 양식을 먼저 지정해야 합니다.</p>;
 
   const extras = files.filter(f => extraIds.includes(f.id));
@@ -74,6 +76,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       const form = new FormData();
       for (const [key,value] of Object.entries({kind: row.kind, org: row.org, organization: row.organization,
         recipient: row.revision, file: file.id, title: file.title, template: revision, confirm: "yes"})) form.set(key,value);
+      if (template?.[slot]) form.set("cardSlot", slot);
       for (const extra of extras) {
         form.append("extraFile", extra.id);
         form.append("extraTitle", extra.title);
@@ -102,7 +105,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
         </select>
       </label>
       <label className="grid min-w-0 gap-2 font-bold">메일 양식
-        <select className={field} disabled={!editing} value={revision} onChange={e => chooseTemplate(e.target.value)}>
+        <select className={field} disabled={!editing} value={revision} onChange={e => { chooseTemplate(e.target.value); setCard(null); }}>
           {templates.map(t => <option key={t.revision} value={t.revision}>{t.name}</option>)}
         </select>
       </label>
@@ -143,6 +146,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
     </section>
     <section aria-label="메일 초안" className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
       <h2 className="font-bold text-indigo-800">메일 초안</h2>
+      <CardPicker template={template} slot={slot} change={setCard} disabled={!editing}/>
       <p className="break-all text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
       {recipient ? <label className="grid gap-1 text-sm font-medium">미리볼 수신자 (발송 대상은 변경되지 않습니다)
         <select className={field+" w-full"} value={recipient.revision} onChange={e => setDraftId(e.target.value)}>
@@ -154,7 +158,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <h3 className="break-words font-semibold"><span className="mr-3 text-sm text-slate-500">제목</span>{draft.subject}</h3>
         <p className="mt-3 max-h-72 overflow-auto whitespace-pre-wrap break-words border-t border-slate-200 pt-3 text-sm leading-6">{draft.body}</p>
-        <MailCard card={template.card}/>
+        <MailCard card={template[slot]}/>
       </div>
     </section>
     {editing && <>
@@ -203,7 +207,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
           {message && <details className="mt-2 break-words rounded-lg bg-slate-50 p-3">
             <summary className="cursor-pointer">{message.subject}</summary>
             <p className="mt-3 whitespace-pre-wrap">{message.body}</p>
-            <MailCard card={template.card}/>
+            <MailCard card={template[slot]}/>
           </details>}
         </li>;
       })}

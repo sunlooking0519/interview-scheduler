@@ -2818,7 +2818,7 @@ test("batch draft follows the template and eligible recipient without changing d
   const state = [];
   let index;
   const { default: Batch } = load("src/app/admin/proposals/batch/batch.tsx", {
-    "@/features/admin/components/mail-card": { MailCard: () => null },
+    "@/features/admin/components/mail-card": { MailCard: () => null, CardPicker: () => null },
     "@/features/admin/proposal-size": load("src/features/admin/proposal-size.ts", {}),
     "react/jsx-runtime": jsxRuntime,
     react: {
@@ -2898,7 +2898,7 @@ test("batch reserves one delivery only after validating every attachment", async
       }) }) },
     }) },
     "@/server/naver-smtp": { mailConfiguration: () => "ready", submitProposal(email, message, files, card) {
-      assert.equal(card, "stored-card");
+      assert.equal(card, sent === 0 ? "stored-card" : "second-card");
       sent++;
       assert.equal(message.subject, "캠프");
       assert.equal(files.map(f => f.content.toString()).join(), "%PDF-main.pdf,%PDF-intro.pdf");
@@ -2923,6 +2923,13 @@ test("batch reserves one delivery only after validating every attachment", async
   assert.equal(await sendBatchItem(form), "accepted");
   assert.equal(reservations,1);
   assert.equal(sent,1);
+  form.set("cardSlot","card2");
+  assert.equal(await sendBatchItem(form), "changed");
+  data.templates[0].card2 = "second-card";
+  assert.equal(await sendBatchItem(form), "accepted");
+  form.set("cardSlot","custom");
+  assert.equal(await sendBatchItem(form), "changed");
+  assert.equal(sent,2);
 });
 
 test("proposal registration validates private uploads before publishing a library entry", async () => {
@@ -2963,4 +2970,14 @@ test("proposal registration validates private uploads before publishing a librar
   assert.equal(await finish(), "uploaded");
   assert.equal(moved, ticket.id+".pdf");
   assert.equal(inserted.id, ticket.id);
+});
+
+test("a template defaults to its preferred available business card", () => {
+  const { defaultCard } = load("src/features/admin/mail-template.ts", {});
+  const first = { card: "first" };
+  assert.equal(defaultCard(first), "card");
+  assert.equal(defaultCard({ ...first, card2: "second" }), "card");
+  assert.equal(defaultCard({ ...first, card2: "second", prefer_second: true }), "card2");
+  assert.equal(defaultCard({ ...first, prefer_second: true }), "card");
+  assert.equal(defaultCard({ card2: "second" }), "card2");
 });

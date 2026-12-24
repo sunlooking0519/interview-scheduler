@@ -1,9 +1,9 @@
 "use client";
 
-import { MailCard } from "@/features/admin/components/mail-card";
+import { MailCard, CardPicker } from "@/features/admin/components/mail-card";
 import { useActionState, useState } from "react";
 
-import { senderName, personalize, type MailTemplate } from "../mail-template";
+import { defaultCard, type CardSlot, senderName, personalize, type MailTemplate } from "../mail-template";
 
 export type Options = {
   templates: MailTemplate[];
@@ -29,7 +29,9 @@ export function ProposalForm({ choices, address, send }: {
   const [revision, setRevision] = useState("");
   const [id, setId] = useState("");
   const [version, setVersion] = useState(choices.templates.length === 1 ? choices.templates[0].revision : "");
+  const [selectedCard, setCard] = useState<CardSlot | null>(null);
   const template = choices.templates.find(t => t.revision === version);
+  const slot = selectedCard ?? (template ? defaultCard(template) : "card");
   const file = choices.files.find(f => f.id === id);
   const person = choices.recipients.find(r => r.revision === revision);
   const message = file && person && template && personalize(template, {
@@ -51,20 +53,21 @@ export function ProposalForm({ choices, address, send }: {
         </select>
       </label>
       <label className="min-w-0">메일 양식
-        <select className={field} name="template" required value={version} onChange={e=>setVersion(e.target.value)}>
+        <select className={field} name="template" required value={version} onChange={e=>{ setVersion(e.target.value); setCard(null); }}>
           <option value="">양식 선택</option>
           {choices.templates.map(t => <option key={t.revision} value={t.revision}>{t.name}</option>)}
         </select>
       </label>
     </div>
+    {template && <CardPicker template={template} slot={slot} change={setCard}/>}
     {file?.guidance && <p className="break-words text-slate-600">내부 안내 · {file.guidance}</p>}
-    {message && file && person && <div key={id+revision+version} className="space-y-3 rounded-xl bg-indigo-50 p-4">
+    {message && file && person && <div key={id+revision+version+slot} className="space-y-3 rounded-xl bg-indigo-50 p-4">
       <input type="hidden" name="title" value={file.title}/>
       <p>발신 및 회신 · {senderName} ({address})</p>
       <p className="break-all font-bold">받는 사람 · {person.email}</p>
       <p className="break-words">제목 · {message.subject}</p>
       <p className="whitespace-pre-wrap break-words rounded-xl bg-white p-4 leading-6">{message.body}</p>
-      <MailCard card={template?.card}/>
+      <MailCard card={template?.[slot]}/>
       <p>선택한 PDF는 서버에서 자동 첨부됩니다. 같은 주소에 같은 파일은 10분 내 다시 보낼 수 없습니다.</p>
       <label className="block"><input required type="checkbox" name="confirm" value="yes"/> 수신자, 메일 내용과 제안서를 확인했습니다.</label>
       <button disabled={pending} className="rounded-xl bg-indigo-700 px-5 py-3 font-semibold text-white disabled:opacity-50">{pending ? "발송 중…" : "제안서 메일 발송"}</button>

@@ -12,13 +12,16 @@ async function save(form: FormData) {
   const { supabase } = await requireAdmin();
   const field = (key: string) => String(form.get(key) ?? "").trim().replace(/\r\n/g, "\n");
   const card = field("card") || null;
-  if (card) {
-    if (card.length > cardLimit || !card.startsWith("/9j/")) redirect(path + "?result=invalid");
-    const bytes = Buffer.from(card, "base64");
-    if (bytes.toString("base64") !== card || bytes.at(-2) !== 255 || bytes.at(-1) !== 217)
+  const card2 = field("card2") || null;
+  for (const image of [card, card2]) {
+    if (!image) continue;
+    if (image.length > cardLimit || !image.startsWith("/9j/")) redirect(path + "?result=invalid");
+    const bytes = Buffer.from(image, "base64");
+    if (bytes.toString("base64") !== image || bytes.at(-2) !== 255 || bytes.at(-1) !== 217)
       redirect(path + "?result=invalid");
   }
-  const fields = { card, name: field("name"), subject: field("subject"), body: field("body"), enabled: form.has("enabled") };
+  const prefer_second = !!card2 && (!card || field("cardSlot") === "card2");
+  const fields = { card, card2, prefer_second, name: field("name"), subject: field("subject"), body: field("body"), enabled: form.has("enabled") };
   if (!validTemplate(fields)) redirect(path + "?result=invalid");
   const revision = field("revision");
   const table = supabase.schema("scheduler").from("proposal_templates");
@@ -32,7 +35,7 @@ async function save(form: FormData) {
 export default async function Templates({ searchParams }: { searchParams: Promise<{ result?: string }> }) {
   const { supabase } = await requireAdmin();
   const { data, error } = await supabase.schema("scheduler").from("proposal_templates")
-    .select("name,subject,body,enabled,revision,card").order("updated_at",{ ascending: false });
+    .select("name,subject,body,enabled,revision,card,card2,prefer_second").order("updated_at",{ ascending: false });
   const { result } = await searchParams;
   return <div className="space-y-5">
     <Link href="/admin/proposals" className="text-sm font-semibold text-indigo-700">← 제안서 보관함</Link>
