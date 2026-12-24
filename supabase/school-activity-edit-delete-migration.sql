@@ -89,7 +89,7 @@ begin
      or length(coalesce(v_name, '')) > 120 or length(coalesce(v_email, '')) > 200
      or length(coalesce(v_phone, '')) > 80
      or (v_email is not null and v_email !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$')
-     or p_contact_method is null or p_contact_method not in ('visit', 'call', 'email', 'referral')
+     or p_contact_method is null or p_contact_method not in ('visit', 'call', 'email', 'fax', 'referral')
      or (p_proposal_status is not null and p_proposal_status not in ('not_submitted', 'planned', 'submitted'))
      or (p_reaction is not null and p_reaction not in ('interested', 'reviewing', 'waiting', 'neutral', 'no_budget', 'not_interested', 'no_response'))
      or length(coalesce(v_note, '')) > 5000 then

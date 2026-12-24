@@ -57,7 +57,7 @@ export default async function SchoolsPage({ searchParams }: {
   })() : Promise.resolve({ assignees: [], allAccounts: [], error: "" });
 
   let query = db.from("schools")
-    .select("id,province,district,level,name,phone,source_loaded_on,assigned_to,assigned_at,contact_name,contact_email,contact_phone,contact_date,contact_method,proposal_status,reaction,notes,management_updated_on,excluded_at,last_activity_at,additional_proposal_at", { count: "exact" });
+    .select("id,province,district,level,name,phone,school_fax,source_loaded_on,assigned_to,assigned_at,contact_name,contact_email,contact_phone,contact_date,contact_method,proposal_status,reaction,notes,management_updated_on,excluded_at,last_activity_at,additional_proposal_at", { count: "exact" });
   if (filters.province) query = query.eq("province", filters.province);
   if (filters.district) query = query.eq("district", filters.district);
   if (filters.level) query = query.eq("level", filters.level);

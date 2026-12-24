@@ -17,7 +17,7 @@ export default async function SchoolDetailPage({ params }: { params: Promise<{ i
   const { supabase } = await requireSalesStaff();
   const db = supabase.schema("scheduler");
   const { data: school, error: schoolError } = await db.from("schools")
-    .select("id,province,district,level,name,phone,source_loaded_on,assigned_to,assigned_at,contact_name,contact_email,contact_phone,contact_date,contact_method,proposal_status,reaction,notes,management_updated_on,excluded_at,last_activity_at,additional_proposal_at")
+    .select("id,province,district,level,name,phone,school_fax,source_loaded_on,assigned_to,assigned_at,contact_name,contact_email,contact_phone,contact_date,contact_method,proposal_status,reaction,notes,management_updated_on,excluded_at,last_activity_at,additional_proposal_at")
     .eq("id", id).maybeSingle();
   if (schoolError || !school) notFound();
   const { data: activity, error: historyError } = await db.from("school_contact_history")
@@ -37,6 +37,7 @@ export default async function SchoolDetailPage({ params }: { params: Promise<{ i
     </header>
     <section className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-5 text-sm sm:grid-cols-2 lg:grid-cols-3">
       <p>학교 대표전화 <strong className="ml-2">{row.phone}</strong></p>
+      {!row.excluded_at && <p>학교 팩스번호 <strong className="ml-2">{row.school_fax || "미기록"}</strong></p>}
       <p>학교 담당자 <strong className="ml-2">{row.contact_name || "미기록"}</strong></p>
       <p>담당자 전화 <strong className="ml-2">{row.contact_phone || "미기록"}</strong></p>
       <p>담당자 이메일 <strong className="ml-2 break-all">{row.contact_email || "미기록"}</strong></p>

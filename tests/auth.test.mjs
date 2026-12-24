@@ -3074,3 +3074,37 @@ test("fax start page searches destinations without losing PDFs and clears a prev
   assert.equal(control(p=>p.type==="radio").value,"o");
   assert.equal(control(p=>p.name==="files").value,"b,a");
 });
+
+test("school follow-up shows the shared fax number and saves fax contact independently of phone", async () => {
+  const labels = load("src/features/admin/school-contact-labels.ts", {});
+  const { SchoolFollowUpEditor } = load("src/features/admin/components/school-follow-up-dialog.tsx", {
+    "react/jsx-runtime": jsxRuntime, "next/navigation": { useRouter: () => ({}) },
+    react: { useState: v => [v], useTransition: () => [false] },
+    "../school-contact-labels": labels, "@/app/admin/schools/follow-up-action": {},
+  });
+  const school = { id:"22222222-2222-4222-8222-222222222222", phone:"062-111-2222",
+    province:"광주", district:"북구", school_fax:"0621234567", contact_method:"fax" };
+  const html = renderToStaticMarkup(SchoolFollowUpEditor({ school, today:"2026-01-01" }));
+  assert.match(html,/name="contact_fax"[^>]*value="0621234567"/);
+  assert.match(html,/<option value="fax" selected="">팩스/);
+  const calls = [];
+  const { saveSchoolFollowUp } = load("src/app/admin/schools/follow-up-action.ts", {
+    "next/cache": { revalidatePath() {} },
+    "@/features/admin/school-filters": load("src/features/admin/school-filters.ts", {}),
+    "@/server/admin-auth": { requireSalesStaff: async () => ({supabase:{schema:()=>({
+      rpc(name,args) { calls.push({name,args}); return {data:true}; },
+    })}}) },
+  });
+  const form = { schoolId:school.id, contactDate:"2026-01-01", updateDate:"2026-01-01",
+    contactName:"", contactPhone:"010-1111-2222", contactEmail:"", previousFax:school.school_fax,
+    contactFax:"062-555-1234", contactMethod:"fax", proposalStatus:"", reaction:"", newNote:"" };
+  assert.equal((await saveSchoolFollowUp(form)).saved,true);
+  assert.equal(calls[0].name,"record_school_follow_up_with_fax");
+  assert.equal(calls[0].args.p_fax,"0625551234");
+  assert.equal(calls[0].args.p_contact_method,"fax");
+  assert.equal(calls[0].args.p_contact_phone,form.contactPhone);
+  assert.equal((await saveSchoolFollowUp({...form,contactFax:"123"})).saved,false);
+  assert.equal(calls.length,1);
+  assert.equal((await saveSchoolFollowUp({...form,contactFax:"",contactMethod:"call"})).saved,true);
+  assert.equal(calls[1].args.p_fax,"");
+});

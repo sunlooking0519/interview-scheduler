@@ -12,7 +12,7 @@ export type SchoolActivityCorrection = {
 };
 type ActivityResult = { saved: boolean; error: string };
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const methods = new Set(["visit", "call", "email", "referral"]);
+const methods = new Set(["visit", "call", "email", "fax", "referral"]);
 const proposals = new Set(["not_submitted", "planned", "submitted"]);
 const reactions = new Set(["interested", "reviewing", "waiting", "neutral", "no_budget", "not_interested", "no_response"]);
 const validIdentity = (input: { schoolId: string; activityId: string; expectedVersion: number }) =>

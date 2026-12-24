@@ -4,7 +4,7 @@ import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteSelectedSchools, previewSchoolDeletion, type SchoolDeletionPreview } from "@/app/admin/schools/delete-actions";
 
-const methodLabels: Record<string, string> = { visit: "방문", call: "전화", email: "이메일", referral: "지인 소개" };
+import { methodLabels } from "../school-contact-labels";
 
 export function SchoolDeleteDialog({ selectedIds, onDeleted }: {
   selectedIds: string[]; onDeleted: (count: number) => void;

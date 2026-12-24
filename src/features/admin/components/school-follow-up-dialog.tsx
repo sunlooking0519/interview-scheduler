@@ -29,6 +29,7 @@ export function SchoolFollowUpEditor({ school, today, onClose }: { school: Schoo
     const input: SchoolFollowUpInput = {
       schoolId: school.id, contactDate: value("contact_date"), updateDate: value("update_date"),
       contactName: value("contact_name"), contactEmail: value("contact_email"), contactPhone: value("contact_phone"),
+      contactFax: value("contact_fax"), previousFax: school.school_fax ?? "",
       contactMethod: value("contact_method"), proposalStatus: value("proposal_status"),
       reaction: value("reaction"), newNote: value("new_note"),
     };
@@ -44,6 +45,11 @@ export function SchoolFollowUpEditor({ school, today, onClose }: { school: Schoo
     <label className="text-sm font-semibold text-slate-700">담당자 이메일<input name="contact_email" type="email" maxLength={200} defaultValue={school.contact_email ?? ""} placeholder="알고 있다면 입력" className={inputClass} /></label>
     <label className="text-sm font-semibold text-slate-700">학교 담당자 전화번호<input name="contact_phone" type="tel" maxLength={80} defaultValue={school.contact_phone ?? ""} placeholder="대표전화와 다르면 입력" className={inputClass} /></label>
     <label className="text-sm font-semibold text-slate-700">학교 대표전화<input readOnly value={school.phone} className={`${inputClass} bg-slate-100 text-slate-600`} /></label>
+    {!school.excluded_at && <label className="text-sm font-semibold text-slate-700 sm:col-span-2">학교 팩스번호
+      <input name="contact_fax" type="tel" maxLength={24} defaultValue={school.school_fax ?? ""}
+        placeholder="지역번호 포함 (예: 062-123-4567)" className={inputClass}/>
+      <span className="mt-1 block text-xs font-normal text-slate-500">팩스 발송 화면과 같은 번호를 사용합니다. 번호를 지우고 저장하면 양쪽에서 삭제됩니다.</span>
+    </label>}
     <label className="text-sm font-semibold text-slate-700">접촉일<input name="contact_date" type="date" required max={today} defaultValue={school.contact_date ?? today} className={inputClass} /></label>
     <label className="text-sm font-semibold text-slate-700">접촉 지역<input readOnly value={`${school.province} ${school.district}`} className={`${inputClass} bg-slate-100 text-slate-600`} /></label>
     <label className="text-sm font-semibold text-slate-700">제안서 제출<select name="proposal_status" defaultValue={school.proposal_status ?? ""} className={inputClass}><option value="">미기록</option>{Object.entries(proposalLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>

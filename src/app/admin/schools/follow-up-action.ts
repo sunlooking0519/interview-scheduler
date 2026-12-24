@@ -11,6 +11,8 @@ export type SchoolFollowUpInput = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  contactFax: string;
+  previousFax: string;
   contactMethod: string;
   proposalStatus: string;
   reaction: string;
@@ -18,7 +20,7 @@ export type SchoolFollowUpInput = {
 };
 
 const isoDate = /^\d{4}-\d{2}-\d{2}$/;
-const methods = new Set(["visit", "call", "email", "referral"]);
+const methods = new Set(["visit", "call", "email", "fax", "referral"]);
 const proposals = new Set(["not_submitted", "planned", "submitted"]);
 const reactions = new Set(["interested", "reviewing", "waiting", "neutral", "no_budget", "not_interested", "no_response"]);
 
@@ -32,7 +34,11 @@ export async function saveSchoolFollowUp(input: SchoolFollowUpInput): Promise<{ 
     || input.newNote.trim().length > 5000) {
     return fail("접촉일, 업데이트 날짜와 입력 내용을 확인해 주세요.");
   }
-  const { data, error } = await supabase.schema("scheduler").rpc("record_school_follow_up_with_phone", {
+  const fax = input.contactFax.replace(/[\s()-]/g, "").replace(/^\+82/, "0");
+  if (fax && !/^0[2-9][0-9]{7,10}$/.test(fax)) return fail("지역번호를 포함한 팩스번호를 확인해 주세요.");
+  const { data, error } = await supabase.schema("scheduler").rpc("record_school_follow_up_with_fax", {
+    p_fax: fax,
+    p_previous_fax: input.previousFax,
     p_school_id: input.schoolId,
     p_contact_date: input.contactDate,
     p_update_date: input.updateDate,
@@ -44,6 +50,7 @@ export async function saveSchoolFollowUp(input: SchoolFollowUpInput): Promise<{ 
     p_reaction: input.reaction || null,
     p_new_note: input.newNote.trim(),
   });
+  if (error?.code === "40001") return fail("팩스번호가 변경되었습니다. 새로고침 후 다시 확인해 주세요.");
   if (error?.code === "42501") return fail("이 학교의 후속관리 권한이 없습니다. 배정 상태를 확인해 주세요.");
   if (error?.code === "22023") return fail("접촉일, 업데이트 날짜와 입력 내용을 확인해 주세요.");
   if (error) return fail("학교 후속관리를 저장하지 못했습니다. DB 마이그레이션 적용 여부를 확인해 주세요.");
@@ -51,5 +58,6 @@ export async function saveSchoolFollowUp(input: SchoolFollowUpInput): Promise<{ 
   revalidatePath("/admin/schools");
   revalidatePath(`/admin/schools/${input.schoolId}`);
   revalidatePath("/admin/members");
+  if (fax !== input.previousFax) revalidatePath("/admin/sales/fax");
   return { saved: true, error: "" };
 }

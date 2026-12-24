@@ -12,7 +12,7 @@ import { SchoolAdditionalProposalDialog } from "./school-additional-proposal-dia
 
 export type SchoolRow = {
   id: string; province: string; district: string; level: string; name: string;
-  phone: string; source_loaded_on: string | null; assigned_to: string | null; assigned_at: string | null;
+  phone: string; school_fax: string | null; source_loaded_on: string | null; assigned_to: string | null; assigned_at: string | null;
   contact_name: string | null; contact_email: string | null; contact_phone: string | null; contact_date: string | null;
   contact_method: string | null; proposal_status: string | null; reaction: string | null;
   notes: string | null; management_updated_on: string | null;
