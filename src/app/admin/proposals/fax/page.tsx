@@ -10,13 +10,15 @@ export default async function FaxPage() {
     const size = 500;
     for (let start = 0; ; start += size) {
       const query = kind === "school"
-        ? db.from("schools").select("id,name,province,district,level").is("excluded_at",null)
-        : db.from("sales_organizations").select("id,name,region");
+        ? db.from("schools").select("id,name,province,district,level,school_fax").not("school_fax","is",null).is("excluded_at",null)
+        : db.from("sales_organizations").select("id,name,region,sales_fax").not("sales_fax","is",null);
       const { data, error } = await query.order("name").order("id").range(start,start+size-1);
       if (error || !data) return null;
       for (const row of data) {
+        const fax = "school_fax" in row ? row.school_fax : row.sales_fax;
+        if (!fax) continue;
         const area = "province" in row ? [row.province,row.district].filter(Boolean).join(" ") : row.region;
-        rows.push({ kind, id:row.id, name:row.name, level: "province" in row ? row.level : null, area:area || "" });
+        rows.push({ kind, fax, id:row.id, name:row.name, level: "province" in row ? row.level : null, area:area || "" });
       }
       if (data.length < size) return rows;
     }

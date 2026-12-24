@@ -4,7 +4,7 @@ import { schoolLevels } from "@/features/admin/school-filters";
 import { useState } from "react";
 import { ProposalPicker, type Proposal } from "../../sales/fax/proposals";
 
-export type Destination = { kind: "school" | "sales"; id: string; name: string; level: string | null; area: string };
+export type Destination = { kind: "school" | "sales"; id: string; name: string; fax: string; level: string | null; area: string };
 const panel = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5";
 const field = "min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-sm";
 
@@ -19,7 +19,7 @@ export function StartFax({files, destinations}: { files: Proposal[]; destination
   const matches = destinations.filter(d => (!kind || d.kind === kind) &&
     (!level || (schoolLevels.find(value => value === d.level) ?? "기타") === level) &&
     (d.name+" "+d.area).toLowerCase().includes(term));
-  const label = (d: Destination) => (d.kind === "school" ? "학교" : "영업기관")+" · "+d.name+(d.area ? " · "+d.area : "");
+  const label = (d: Destination) => (d.kind === "school" ? "학교" : "영업기관")+" · "+d.name+(d.area ? " · "+d.area : "")+" · 팩스 "+d.fax;
   return <form className="space-y-4" action="/admin/sales/fax" method="get">
     <section className={panel}>
       <ProposalPicker files={files} ids={ids} select={select}/>
@@ -27,6 +27,7 @@ export function StartFax({files, destinations}: { files: Proposal[]; destination
     </section>
     <section className={panel}>
       <h2 className="font-bold">수신 기관 선택</h2>
+      <p className="text-sm text-slate-600">팩스번호가 등록된 학교와 영업기관만 표시합니다.</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <select aria-label="기관 구분" className={field} value={kind}
           onChange={e=>{filter(e.target.value); setLevel(""); choose(null); show(20);}}>
