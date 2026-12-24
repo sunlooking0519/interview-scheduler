@@ -2601,6 +2601,7 @@ test("recipient review requires admin and withholds approval controls for blocke
     },
   };
   const { default: Page } = load("src/app/admin/proposals/recipients/page.tsx", {
+    "./pending": { default: () => null },
     "next/cache": {},
     "react/jsx-runtime": jsxRuntime, "next/link": { default: "a" }, "next/navigation": {},
     "@/server/admin-auth": { requireAdmin: async () => {
