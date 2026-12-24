@@ -2750,3 +2750,40 @@ test("batch keeps one approved address across schools and sales and skips prior 
   ], "pdf");
   assert.deepEqual(Array.from(result, r => r.reason), ["pending","blocked","rejected",null,"duplicate","previous"]);
 });
+
+test("batch PDF preview allows only listed proposals and keeps library access separate", async () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  let downloads = 0;
+  const { GET } = load("src/app/admin/proposals/file/route.ts", {
+    "next/server": {},
+    "@/server/admin-auth": {
+      requireAdmin: async () => { throw new Error("admin required"); },
+      requireSalesStaff: async () => ({ supabase: { schema: () => ({
+        rpc(name) {
+          assert.equal(name, "proposal_batch_options");
+          return { data: { files: [{ id }] } };
+        },
+      }) } }),
+    },
+    "../../../../../lib/supabase/service": { createServiceClient: () => ({ storage: {
+      from(bucket) {
+        assert.equal(bucket, "private-proposals");
+        return { download(path) {
+          downloads++;
+          assert.equal(path, id + ".pdf");
+          return { data: new Blob(["%PDF-test"]) };
+        } };
+      },
+    } }) },
+  });
+  const request = query => GET(new Request("https://example.org/admin/proposals/file?" + query));
+  await assert.rejects(request("id=" + id), /admin required/);
+  assert.equal((await request("batch&id=" + id.slice(0,-1) + "2")).status, 404);
+  assert.equal(downloads, 0);
+  const response = await request("batch&id=" + id);
+  assert.equal(response.headers.get("Content-Type"), "application/pdf");
+  assert.match(response.headers.get("Content-Disposition"), /^inline/);
+  assert.equal(response.headers.get("Content-Security-Policy"), "frame-ancestors 'self'");
+  assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  assert.equal(await response.text(), "%PDF-test");
+});

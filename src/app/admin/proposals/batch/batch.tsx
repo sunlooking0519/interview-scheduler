@@ -23,6 +23,7 @@ type Props = {
 export default function Batch({options: {files, templates, rows}, address, sendAction}: Props) {
   const [fileId, chooseFile] = useState(files[0]?.id);
   const [revision, chooseTemplate] = useState(templates[0]?.revision);
+  const [preview, setPreview] = useState(false);
   const [kind, filter] = useState("");
   const [level, setLevel] = useState("");
   const [query, search] = useState("");
@@ -35,6 +36,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const template = templates.find(t => t.revision === revision);
   if (!file || !template) return <p>최고관리자가 발송용 제안서와 메일 양식을 먼저 지정해야 합니다.</p>;
 
+  const previewUrl = "/admin/proposals/file?batch&id=" + encodeURIComponent(file.id);
   const editing = step === "select";
   const shown = rows.filter(r => (!kind || r.kind === kind) &&
     (!level || (schoolLevels.find(value => value === r.level) ?? "기타") === level) &&
@@ -78,6 +80,17 @@ export default function Batch({options: {files, templates, rows}, address, sendA
           {templates.map(t => <option key={t.revision} value={t.revision}>{t.name}</option>)}
         </select>
       </label>
+    </div>
+    <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-indigo-700">
+      <button type="button" className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2"
+        aria-expanded={preview} aria-controls="proposal-preview" onClick={() => setPreview(open => !open)}>
+        {preview ? "미리보기 닫기" : "첨부 제안서 미리보기"}
+      </button>
+      <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="underline">PDF 새 탭에서 열기 ↗</a>
+    </div>
+    <div id="proposal-preview" hidden={!preview}>
+      {preview && <iframe key={file.id} src={previewUrl} title={file.title + " 제안서 미리보기"}
+        className="h-[65vh] w-full rounded-xl border border-slate-200"/>}
     </div>
     {file.guidance && <p className="break-words text-sm">{file.guidance}</p>}
     <p className="text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
