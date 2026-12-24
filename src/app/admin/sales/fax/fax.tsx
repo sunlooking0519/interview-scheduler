@@ -1,5 +1,6 @@
 "use client";
 
+import { defaultFaxRecipient } from "./recipient";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
@@ -72,7 +73,7 @@ export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;
       {changed && !ids.length && <p role="alert">발송 가능한 자료가 변경되었습니다. 제안서를 다시 선택하세요.</p>}
       <ProposalPicker files={w.files} ids={ids} select={select}/>
       {ids.map(id=><input key={id} type="hidden" name="pdf" value={id}/>)}
-      <label className="block">수신 담당자 (선택)<input name="recipient" maxLength={60} className={field}/></label>
+      <label className="block">수신 담당자 (선택)<input name="recipient" placeholder={defaultFaxRecipient} maxLength={60} className={field}/></label>
       <label className="block"><input name="cover" type="checkbox" defaultChecked/> 흑백 팩스 표지 추가 · 와이즈교육 김경희총국</label>
       {(!w.number || digits!==w.number) && <p className="text-sm text-indigo-800">팩스번호를 먼저 저장하세요.</p>}
       <Submit value="prepare" label="PDF · 휴대폰 QR 준비" disabled={reading||!ids.length||!w.number||digits!==w.number}/>
@@ -100,7 +101,7 @@ function Prepared({job,action}:{job:Job;action:Action}) {
   },[job]);
   return <>
     <section className={panel}>
-      <h2 className="text-xl font-bold">{job.number} · {job.recipient || "담당자"}</h2>
+      <h2 className="text-xl font-bold">{job.number} · {job.recipient?.trim() || (job.cover ? defaultFaxRecipient : "담당자")}</h2>
       <p>{job.cover && "표지 · "}{job.files.map(f=>f.title).join(" · ")}</p>
       <p className="text-sm">번호를 복사하고 PDF를 팩스 앱으로 공유한 뒤, 앱에서 수신번호와 요금을 확인하고 발송하세요. 공유만으로 발송되지 않습니다.</p>
       <div className="flex flex-wrap gap-2">

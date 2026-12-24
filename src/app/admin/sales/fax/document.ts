@@ -1,3 +1,4 @@
+import { defaultFaxRecipient } from "./recipient";
 import { PDFDocument, PageSizes } from "pdf-lib";
 import type { Job } from "./fax";
 
@@ -43,7 +44,7 @@ function coverImage(job: Job, pages: number) {
   entry(job.organization,325,334,57);
   rule(420);
   line("담당자",100,489,34);
-  entry(job.recipient || "제안서 담당자님",325,489,45);
+  entry(job.recipient?.trim() || defaultFaxRecipient,325,489,45);
   rule(558);
   line("수신 팩스",100,624,34);
   line(job.number.replace(/^(02|0\d{2,3}?)(\d{3,4})(\d{4})$/, "$1-$2-$3"),325,624,51);
