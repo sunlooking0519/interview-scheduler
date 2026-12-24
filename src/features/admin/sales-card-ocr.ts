@@ -118,6 +118,19 @@ function labelKind(label: string): "phone" | "mobile" | "fax" {
   return "phone";
 }
 
+export function extractFax(text: string) {
+  for (const line of text.normalize("NFKC").split(/\r?\n/)) {
+    const labels = [...line.matchAll(contactLabelPattern)];
+    for (const number of line.matchAll(contactNumberPattern)) {
+      const label = labels.filter(m => m.index < number.index).at(-1);
+      if (label && labelKind(label[0]) === "fax") {
+        return number[0].replace(/\D/g, "").replace(/^82/, "0");
+      }
+    }
+  }
+  return "";
+}
+
 function findContactNumbers(lines: string[]) {
   const labelled: { phone: string; mobile: string } = { phone: "", mobile: "" };
   const unlabelled: { phone: string; mobile: string } = { phone: "", mobile: "" };

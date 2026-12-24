@@ -24,7 +24,8 @@ export function AdminLoginForm() {
       const result = await loginAdmin(initialState, formData);
       if (result.success) {
         // The Server Action has written the session cookies before navigation.
-        router.push("/admin");
+        const job = new URLSearchParams(window.location.search).get("faxJob");
+        router.push(job && /^[a-f0-9-]{36}$/.test(job) ? "/admin/sales/fax?job=" + job : "/admin");
         router.refresh();
         return;
       }

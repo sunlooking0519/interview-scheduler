@@ -90,6 +90,8 @@ export async function ProposalSend({ kind, org }: { kind: "school" | "sales"; or
   return <section className="rounded-2xl border border-indigo-200 bg-white p-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-lg font-bold text-slate-900">제안서 발송</h2>
+      <Link className="rounded-xl border border-indigo-200 px-4 py-2 text-sm font-semibold text-indigo-700"
+        href={`/admin/sales/fax?kind=${kind}&org=${org}`}>팩스 준비 · 발송 이력</Link>
       <Link className="text-sm font-semibold text-indigo-700" href={`/admin/proposals/history?kind=${kind}&org=${org}`}>발송 내역 →</Link>
     </div>
     {choices && <ul aria-label="수신 이메일 승인 상태" className="my-3 divide-y divide-slate-100">

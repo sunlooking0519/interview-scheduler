@@ -14,6 +14,9 @@ export async function proxy(request: NextRequest) {
     const target = request.nextUrl.clone();
     target.pathname = "/admin/login";
     target.search = "";
+    const job = request.nextUrl.searchParams?.get("job");
+    if (request.nextUrl.pathname === "/admin/sales/fax" && job && /^[a-f0-9-]{36}$/.test(job))
+      target.searchParams.set("faxJob", job);
     const redirect = NextResponse.redirect(target);
     response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
     redirect.headers.set("Cache-Control", "private, no-store");

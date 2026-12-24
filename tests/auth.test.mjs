@@ -15,6 +15,7 @@ function load(path, imports) {
   const exports = {};
   vm.runInNewContext(code, {
     exports, crypto, FormData, File, Response, console, process, Buffer, URL, URLSearchParams, AbortSignal,
+    fetch: imports.__fetch, document: imports.__document,
     createImageBitmap: imports.__createImageBitmap,
     require(name) {
       if (name.endsWith("/admin-role") && name in imports) return {
@@ -2283,6 +2284,8 @@ test("proxy preserves refreshed cookies on allowed and denied requests without a
   try {
     for (const [path, user, status] of [
       ["/admin", admin, 200], ["/admin", null, 307],
+      ["/admin/sales/fax?job=00000000-0000-4000-8000-000000000001", null, 307],
+      ["/admin/sales/fax?job=https://example.org", null, 307],
       ["/admin", { app_metadata: {} }, 307], ["/admin/login", null, 200],
       ["/admin", { app_metadata: { role: "instructor" } }, 200],
       ["/admin/sales", { app_metadata: { role: "instructor" } }, 200],
@@ -2304,7 +2307,8 @@ test("proxy preserves refreshed cookies on allowed and denied requests without a
       assert.equal(result.status, status);
       assert.equal(result.cookies.get("sb-session").value, "refreshed");
       assert.equal(result.headers.get("Cache-Control"), "private, no-store");
-      if (status === 307) assert.equal(result.headers.get("location"), "https://scheduler.example/admin/login");
+      if (status === 307) assert.equal(result.headers.get("location"), "https://scheduler.example/admin/login" +
+        (path.includes("job=0000") ? "?faxJob=00000000-0000-4000-8000-000000000001" : ""));
     }
   } finally {
     if (oldUrl === undefined) delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -2980,4 +2984,44 @@ test("a template defaults to its preferred available business card", () => {
   assert.equal(defaultCard({ ...first, card2: "second", prefer_second: true }), "card2");
   assert.equal(defaultCard({ ...first, prefer_second: true }), "card");
   assert.equal(defaultCard({ card2: "second" }), "card2");
+});
+
+test("fax OCR keeps phone and mobile numbers separate", () => {
+  const { extractFax } = load("src/features/admin/sales-card-ocr.ts", {});
+  assert.equal(extractFax("Tel 062-123-4567 Fax: 062-123-4568"), "0621234568");
+  assert.equal(extractFax("전화 02-2222-3333\n팩스 02-2222-4444"), "0222224444");
+  assert.equal(extractFax("F. +82-62-123-4567"), "0621234567");
+  assert.equal(extractFax("Mobile: 010-1234-5678\n02-123-4567"), "");
+});
+
+test("fax combines PDFs in selection order with an optional cover, never a login response", async () => {
+  const lib = await import("pdf-lib");
+  const files = new Map();
+  for (const width of [410,520]) {
+    const doc = await lib.PDFDocument.create();
+    doc.addPage([width,650]);
+    files.set(String(width), await doc.save());
+  }
+  const labels = [];
+  const { buildFax } = load("src/app/admin/sales/fax/document.ts", {
+    "pdf-lib": lib,
+    __fetch: async url => {
+      const bytes = files.get(new URL(url,"https://example.org").searchParams.get("id"));
+      return bytes ? new Response(bytes,{headers:{"content-type":"application/pdf"}}) : new Response("login");
+    },
+    __document: { createElement: () => ({
+      getContext: () => ({ fillRect(){}, fillText(label){labels.push(label);} }),
+      toDataURL: () => "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+X8AAAAASUVORK5CYII=",
+    }) },
+  });
+  const job = {organization:"테스트학교", number:"0621234567", created_at:new Date().toISOString(),
+    files:[{id:"520",title:"제안"},{id:"410",title:"소개"}]};
+  const {file,pages} = await buildFax({...job,cover:true});
+  assert.equal(pages,3);
+  assert.ok(labels.includes("총 3쪽 (표지 포함)"));
+  assert.equal(file.type,"application/pdf");
+  const result=await lib.PDFDocument.load(await file.arrayBuffer());
+  assert.deepEqual(result.getPages().slice(1).map(p=>p.getWidth()),[520,410]);
+  assert.equal((await buildFax(job)).pages,2);
+  await assert.rejects(buildFax({files:[{id:"missing"}]}),/권한/);
 });
