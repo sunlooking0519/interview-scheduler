@@ -2637,7 +2637,7 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   process.env.NAVER_MAIL_USER = "raccoon08@naver.com";
   process.env.NAVER_MAIL_PASSWORD = "test-only";
   const pdf = Buffer.from("%PDF-1.4\nexample\n%%EOF");
-  assert.equal(await submitProposal("one@example.org", { subject: "제안서\r\nBcc: other@example.org", body: "Test personalized body" }, pdf), "accepted");
+  assert.equal(await submitProposal("one@example.org", { subject: "제안서\r\nBcc: other@example.org", body: "Test personalized body" }, [{ title: "제안서", content: pdf }]), "accepted");
   assert.equal(message.envelope.from, "raccoon08@naver.com");
   assert.equal(message.envelope.to.join(","), "one@example.org");
   const raw = message.message.toString();
@@ -2646,6 +2646,15 @@ test("proposal mail uses one approved envelope address and a server-only PDF", a
   assert.match(raw, /Test personalized body/);
   assert.match(raw, /Content-Type: application\/pdf/);
   assert.ok(raw.includes(pdf.toString("base64")));
+  const intro = Buffer.from("%PDF-1.4 intro");
+  assert.equal(await submitProposal("one@example.org", { subject: "캠프", body: "안내" }, [
+    { title: "캠프", content: pdf }, { title: "소개서", content: intro },
+  ]), "accepted");
+  const multi = message.message.toString();
+  assert.equal(message.envelope.to.join(","), "one@example.org");
+  assert.equal(multi.match(/Content-Type: application\/pdf/g)?.length, 2);
+  assert.ok(multi.includes(pdf.toString("base64")));
+  assert.ok(multi.includes(intro.toString("base64")));
 });
 
 test("proposal badge links to pending reviews only for admins with outstanding work", () => {
@@ -2805,7 +2814,7 @@ test("batch draft follows the template and eligible recipient without changing d
     "@/features/admin/school-filters": load("src/features/admin/school-filters.ts", {}),
   });
   const options = {
-    files: [{ id: "pdf", title: "진로 캠프" }],
+    files: [{ id: "pdf", title: "진로 캠프" }, { id: "intro", title: "회사 소개" }],
     templates: ["첫", "둘"].map(name => ({ name, revision: name, subject: name+" {제안서명}", body: "{기관명} {담당자명}님" })),
     rows: ["a", "a", "b"].map((id,i) => ({
       revision: String(i), kind: "school", organization: "학교"+i, contact: i ? "김선생" : null,
@@ -2822,6 +2831,10 @@ test("batch draft follows the template and eligible recipient without changing d
   }
   const html = () => renderToStaticMarkup(render());
   assert.match(html(), /첫 진로 캠프/);
+  controls(render()).find(p => p.type === "checkbox").onChange({ target: { checked: true } });
+  assert.match(html(), /첨부 PDF 2개/);
+  assert.match(html(), /추가 · 회사 소개/);
+  assert.match(html(), /첫 진로 캠프/);
   assert.match(html(), /\{기관명\} \{담당자명\}님/);
   controls(render()).find(p => p.value === "첫").onChange({target:{value:"둘"}});
   controls(render()).find(p => p.children === "검색 결과 중 발송 가능 전체 선택").onClick();
@@ -2832,4 +2845,58 @@ test("batch draft follows the template and eligible recipient without changing d
   picker.onChange({target:{value:"2"}});
   assert.match(html(), /학교2 김선생님/);
   assert.match(html(), /발송 대상 2명/);
+});
+
+test("batch reserves one delivery only after validating every attachment", async () => {
+  const data = {
+    organization: "학교", recipients: [{ revision: "r", contact: null }],
+    files: [{id:"main", title:"캠프"}, {id:"intro", title:"소개"}],
+    templates: [{revision:"t", name:"메일", subject:"{제안서명}", body:"내용"}],
+  };
+  let invalid = true, reservations = 0, sent = 0;
+  const db = {
+    rpc(name, params) {
+      reservations++;
+      assert.equal(name, "reserve_batch_attachments");
+      assert.equal(params.p_file, "main");
+      assert.equal(params.p_extra_ids.join(), "intro");
+      assert.equal(params.p_extra_titles.join(), "소개");
+      return { data: "test@example.org" };
+    },
+    from() { return this; }, update() { return this; }, eq() { return this; },
+    select() { return this; }, single() { return {}; },
+  };
+  const { sendBatchItem } = load("src/features/admin/components/proposal-send.tsx", {
+    "next/link": {}, "next/cache": {}, "./proposal-form": {}, "react/jsx-runtime": jsxRuntime,
+    "../mail-template": load("src/features/admin/mail-template.ts", {}),
+    "@/server/admin-auth": { requireSalesStaff: async () => ({
+      user: { id:"actor" }, supabase: { schema: () => ({ rpc: () => ({data}) }) },
+    }) },
+    "../../../../lib/supabase/service": { createServiceClient: () => ({
+      schema: () => db, storage: { from: () => ({ download: path => ({
+        data: new Blob([invalid && path === "intro.pdf" ? "bad" : "%PDF-"+path]),
+      }) }) },
+    }) },
+    "@/server/naver-smtp": { mailConfiguration: () => "ready", submitProposal(email, message, files) {
+      sent++;
+      assert.equal(message.subject, "캠프");
+      assert.equal(files.map(f => f.content.toString()).join(), "%PDF-main.pdf,%PDF-intro.pdf");
+      return "accepted";
+    } },
+  });
+  const form = new FormData();
+  for (const [key,value] of Object.entries({kind:"school",org:"o",organization:"학교",recipient:"r",
+    file:"main",title:"캠프",template:"t",confirm:"yes",extraFile:"intro",extraTitle:"소개"})) form.set(key,value);
+  assert.equal(await sendBatchItem(form), "file");
+  invalid = false;
+  form.set("extraFile","main");
+  assert.equal(await sendBatchItem(form), "changed");
+  form.set("extraFile","intro");
+  form.set("extraTitle","old");
+  assert.equal(await sendBatchItem(form), "changed");
+  assert.equal(reservations,0);
+  form.set("extraTitle","소개");
+  assert.equal(await sendBatchItem(form), "accepted");
+  assert.equal(reservations,1);
+  assert.equal(sent,1);
 });

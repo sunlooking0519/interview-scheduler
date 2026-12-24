@@ -34,7 +34,7 @@ export async function verifyNaver() {
   }
 }
 
-export async function submitProposal(email: string, message: { subject: string; body: string }, pdf: Buffer) {
+export async function submitProposal(email: string, message: { subject: string; body: string }, pdfs: { title: string; content: Buffer }[]) {
   if (mailConfiguration() !== "ready") return "failed";
   const transport = naverTransport();
   try {
@@ -45,7 +45,11 @@ export async function submitProposal(email: string, message: { subject: string; 
       envelope: { from: officialMail, to: [email] },
       subject: message.subject.replace(/[\r\n]+/g, " "),
       text: message.body,
-      attachments: [{ content: pdf, filename: "제안서.pdf", contentType: "application/pdf" }],
+      attachments: pdfs.map(({ title, content }, index) => ({
+        content, contentType: "application/pdf",
+        filename: pdfs.length === 1 ? "제안서.pdf" :
+          `${index + 1}_${title.replace(/[\\/:*?"<>|\r\n]/g, "_").replace(/\.pdf$/i, "")}.pdf`,
+      })),
       disableFileAccess: true, disableUrlAccess: true,
     });
     return result.accepted.length === 1 ? "accepted" : "failed";

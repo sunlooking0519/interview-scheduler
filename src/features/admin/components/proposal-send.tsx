@@ -45,17 +45,32 @@ async function deliver(kind: string, org: string, request: string, form: FormDat
   if (batch && choices.organization !== form.get("organization")) return "changed";
   const service = createServiceClient();
   const db = service.schema("scheduler");
-  const { data } = await service.storage.from("private-proposals").download(file.id + ".pdf");
-  if (!data || data.size > 4194304 || await data.slice(0,5).text() !== "%PDF-") return "file";
-  const pdf = Buffer.from(await data.arrayBuffer());
-  const { data: email, error } = await db.rpc(batch ? "reserve_batch_proposal" : "reserve_template_proposal", {
+  const extraIds = form.getAll("extraFile");
+  const titles = form.getAll("extraTitle");
+  if ((!batch && extraIds.length) || extraIds.length > 3 || extraIds.length !== titles.length ||
+      new Set([file.id, ...extraIds]).size !== extraIds.length + 1) return "changed";
+  const attachments = [file];
+  for (const [index, id] of extraIds.entries()) {
+    const extra = choices.files.find(f => f.id === id && f.title === titles[index]);
+    if (!extra) return "changed";
+    attachments.push(extra);
+  }
+  const pdfs = [];
+  for (const item of attachments) {
+    const { data } = await service.storage.from("private-proposals").download(item.id + ".pdf");
+    if (!data || data.size > 4194304 || await data.slice(0,5).text() !== "%PDF-") return "file";
+    pdfs.push({ title: item.title, content: Buffer.from(await data.arrayBuffer()) });
+  }
+  const reserve = extraIds.length ? "reserve_batch_attachments" : batch ? "reserve_batch_proposal" : "reserve_template_proposal";
+  const { data: email, error } = await db.rpc(reserve, {
+    ...(extraIds.length ? { p_extra_ids: extraIds, p_extra_titles: titles } : {}),
     p_template: template.revision, p_subject: message.subject, p_body: message.body,
     p_actor: actor, p_kind: kind, p_org: org, p_file: file.id, p_title: file.title,
     p_revision: recipient.revision, p_request: request,
   });
   if (error) return error.code === "23505" ? "duplicate" : "changed";
   if (!email) return "duplicate";
-  const status = await submitProposal(email, message, pdf);
+  const status = await submitProposal(email, message, pdfs);
   const saved = await db.from("proposal_dispatches").update({ status }).eq("id", request).select("id").single();
   if (!batch) revalidatePath("/admin/proposals/history");
   if (!batch) revalidatePath("/admin/" + (kind === "school" ? "schools" : "sales") + "/" + org);

@@ -24,7 +24,8 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const [fileId, chooseFile] = useState(files[0]?.id);
   const [revision, chooseTemplate] = useState(templates[0]?.revision);
   const [draftId, setDraftId] = useState("");
-  const [preview, setPreview] = useState(false);
+  const [extraIds, setExtraIds] = useState<string[]>([]);
+  const [previewId, setPreviewId] = useState("");
   const [kind, filter] = useState("");
   const [level, setLevel] = useState("");
   const [query, search] = useState("");
@@ -37,7 +38,10 @@ export default function Batch({options: {files, templates, rows}, address, sendA
   const template = templates.find(t => t.revision === revision);
   if (!file || !template) return <p>최고관리자가 발송용 제안서와 메일 양식을 먼저 지정해야 합니다.</p>;
 
-  const previewUrl = "/admin/proposals/file?batch&id=" + encodeURIComponent(file.id);
+  const extras = files.filter(f => extraIds.includes(f.id));
+  const attachments = [file, ...extras];
+  const preview = attachments.find(f => f.id === previewId);
+  const previewUrl = (id: string) => "/admin/proposals/file?batch&id=" + encodeURIComponent(id);
   const editing = step === "select";
   const shown = rows.filter(r => (!kind || r.kind === kind) &&
     (!level || (schoolLevels.find(value => value === r.level) ?? "기타") === level) &&
@@ -66,6 +70,10 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       const form = new FormData();
       for (const [key,value] of Object.entries({kind: row.kind, org: row.org, organization: row.organization,
         recipient: row.revision, file: file.id, title: file.title, template: revision, confirm: "yes"})) form.set(key,value);
+      for (const extra of extras) {
+        form.append("extraFile", extra.id);
+        form.append("extraTitle", extra.title);
+      }
       let status: string;
       try { status = await sendAction(form); }
       catch { status = "unknown"; }
@@ -78,8 +86,14 @@ export default function Batch({options: {files, templates, rows}, address, sendA
 
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
     <div className="grid gap-4 md:grid-cols-2">
-      <label className="grid min-w-0 gap-2 font-bold">첨부 제안서
-        <select className={field} disabled={!editing} value={fileId} onChange={e => {chooseFile(e.target.value); select(new Set());}}>
+      <label className="grid min-w-0 gap-2 font-bold">기본 제안서
+        <select className={field} disabled={!editing} value={fileId} onChange={e => {
+          const id = e.target.value;
+          chooseFile(id);
+          setExtraIds(extraIds.filter(extra => extra !== id));
+          if (previewId === fileId) setPreviewId(id);
+          select(new Set());
+        }}>
           {files.map(f => <option key={f.id} value={f.id}>{f.title}</option>)}
         </select>
       </label>
@@ -89,18 +103,38 @@ export default function Batch({options: {files, templates, rows}, address, sendA
         </select>
       </label>
     </div>
-    <div className="flex flex-wrap items-center gap-4 text-sm font-semibold text-indigo-700">
-      <button type="button" className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2"
-        aria-expanded={preview} aria-controls="proposal-preview" onClick={() => setPreview(open => !open)}>
-        {preview ? "미리보기 닫기" : "첨부 제안서 미리보기"}
-      </button>
-      <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="underline">PDF 새 탭에서 열기 ↗</a>
-    </div>
-    <div id="proposal-preview" hidden={!preview}>
-      {preview && <iframe key={file.id} src={previewUrl} title={file.title + " 제안서 미리보기"}
+    {editing && <fieldset className="space-y-2 rounded-xl border border-slate-200 p-4">
+      <legend className="px-1 font-bold">추가 제안서 선택</legend>
+      <p className="text-sm text-slate-600">소개서 등 최대 3개를 함께 보낼 수 있습니다. 메일의 제안서명과 중복 발송 확인은 기본 제안서를 기준으로 합니다.</p>
+      {files.length === 1 && <p className="text-sm">제안서 보관함에서 추가 PDF를 발송용으로 등록해 주세요.</p>}
+      <div className="grid max-h-48 gap-2 overflow-auto sm:grid-cols-2">
+        {files.filter(f => f.id !== fileId).map(f => <label key={f.id} className="flex items-center gap-2 break-all text-sm">
+          <input type="checkbox" className="size-4 shrink-0 accent-indigo-700" checked={extraIds.includes(f.id)}
+            disabled={extraIds.length >= 3 && !extraIds.includes(f.id)}
+            onChange={e => {
+              setExtraIds(e.target.checked ? [...extraIds, f.id] : extraIds.filter(id => id !== f.id));
+              if (previewId === f.id) setPreviewId("");
+            }}/>
+          {f.title}
+        </label>)}
+      </div>
+    </fieldset>}
+    <section className="space-y-2 rounded-xl bg-slate-50 p-4 text-sm">
+      <h2 className="font-bold">첨부 PDF {attachments.length}개 · 한 통에 함께 발송</h2>
+      {attachments.map((item, i) => <div key={item.id}>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="min-w-0 flex-1 basis-48 break-words">{i ? "추가" : "기본"} · {item.title}</span>
+          <button type="button" className="font-semibold text-indigo-700" aria-expanded={item.id === previewId}
+            aria-label={item.title + " 미리보기"} onClick={() => setPreviewId(item.id === previewId ? "" : item.id)}>
+            {item.id === previewId ? "미리보기 닫기" : "미리보기"}
+          </button>
+          <a href={previewUrl(item.id)} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline">새 탭에서 열기 ↗</a>
+        </div>
+        {item.guidance && <p className="break-words text-slate-600">{item.guidance}</p>}
+      </div>)}
+      {preview && <iframe key={preview.id} src={previewUrl(preview.id)} title={preview.title + " 제안서 미리보기"}
         className="h-[65vh] w-full rounded-xl border border-slate-200"/>}
-    </div>
-    {file.guidance && <p className="break-words text-sm">{file.guidance}</p>}
+    </section>
     <section aria-label="메일 초안" className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4">
       <h2 className="font-bold text-indigo-800">메일 초안</h2>
       <p className="break-all text-sm">발신 {senderName} · 발신 및 회신 {address} · 한 명씩 따로 발송합니다.</p>
@@ -117,7 +151,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       </div>
     </section>
     {editing && <>
-      <p className="text-sm text-slate-600">이메일이 등록된 담당자만 표시합니다. 동일 제안서 발송 이력이 있는 주소는 제외하며, 중복 주소는 검토 단계에서 목록의 첫 항목만 남깁니다.</p>
+      <p className="text-sm text-slate-600">이메일이 등록된 담당자만 표시합니다. 동일 기본 제안서 발송 이력이 있는 주소는 제외하며, 중복 주소는 검토 단계에서 목록의 첫 항목만 남깁니다.</p>
       <div className="flex flex-wrap items-center gap-3">
         <select aria-label="기관 구분" className={field} value={kind} onChange={e => { filter(e.target.value); setLevel(""); }}>
           <option value="">전체</option><option value="school">학교</option><option value="sales">영업기관</option>
@@ -167,7 +201,7 @@ export default function Batch({options: {files, templates, rows}, address, sendA
       })}
     </ul>
     {step==="review" && <form className="flex flex-wrap items-center justify-between gap-4" onSubmit={e => {e.preventDefault(); void run();}}>
-      <label><input type="checkbox" required/> 수신자와 메일 내용을 확인했습니다. 발송 중에는 이 화면을 유지해 주세요.</label>
+      <label><input type="checkbox" required/> 수신자, 첨부 PDF {attachments.length}개와 메일 내용을 확인했습니다. 발송 중에는 이 화면을 유지해 주세요.</label>
       <button className={button} type="submit">{targets.length}명에게 개별 발송</button>
     </form>}
   </section>;
