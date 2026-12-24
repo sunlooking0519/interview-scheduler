@@ -73,7 +73,7 @@ export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;
       <ProposalPicker files={w.files} ids={ids} select={select}/>
       {ids.map(id=><input key={id} type="hidden" name="pdf" value={id}/>)}
       <label className="block">수신 담당자 (선택)<input name="recipient" maxLength={60} className={field}/></label>
-      <label className="block"><input name="cover" type="checkbox" defaultChecked/> 표지 추가 · 와이즈교육 김경희총국</label>
+      <label className="block"><input name="cover" type="checkbox" defaultChecked/> 흑백 팩스 표지 추가 · 와이즈교육 김경희총국</label>
       {(!w.number || digits!==w.number) && <p className="text-sm text-indigo-800">팩스번호를 먼저 저장하세요.</p>}
       <Submit value="prepare" label="PDF · 휴대폰 QR 준비" disabled={reading||!ids.length||!w.number||digits!==w.number}/>
     </form>

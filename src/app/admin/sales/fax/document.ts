@@ -9,23 +9,61 @@ function coverImage(job: Job, pages: number) {
   if (!ctx) throw new Error("표지를 생성하지 못했습니다.");
   ctx.fillStyle = "#fff";
   ctx.fillRect(0,0,1240,1754);
-  ctx.fillStyle = "#111";
-  const line = (text: string, y: number, size=34) => {
-    ctx.font = "bold " + size + "px sans-serif";
-    ctx.fillText(text, 95, y, 1050);
+  ctx.fillStyle = "#000";
+  ctx.textBaseline = "middle";
+  const font = (size: number) => {
+    ctx.font = '700 ' + size + 'px "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans CJK KR", sans-serif';
   };
-  line("FAX   |   자료 송부", 185, 66);
-  ctx.fillRect(95,230,1050,5);
-  line("수신    " + job.organization,340);
-  line("담당    " + (job.recipient || "담당자님"),425);
-  line("팩스    " + job.number,510);
-  line("발신    와이즈교육 김경희총국",630);
-  line("작성일    " + new Date(job.created_at).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"}),715);
-  line("총 " + pages + "쪽 (표지 포함)",800);
-  ctx.fillRect(95,870,1050,3);
-  line("요청하신 자료를 보내드립니다.",985,40);
-  job.files.forEach((file,i) => line((i+1)+". "+file.title,1100+i*95));
-  line("감사합니다.",1580);
+  const line = (text: string, x: number, y: number, size: number, width = 1140-x) => {
+    font(size);
+    ctx.fillText(text,x,y,width);
+  };
+  const rule = (y: number, weight = 3) => ctx.fillRect(100,y,1040,weight);
+  // Keep long names and attachment titles on two balanced lines.
+  const entry = (text: string, x: number, y: number, size: number) => {
+    const width = 1140-x;
+    font(size);
+    if (ctx.measureText(text).width <= width) return line(text,x,y,size);
+    const chars = Array.from(text);
+    const mid = Math.ceil(chars.length/2);
+    const split = chars.findIndex((c,i)=>c===" " && Math.abs(i-mid)<=chars.length/8);
+    const at = split > 0 ? split : mid;
+    line(chars.slice(0,at).join("").trim(),x,y-21,34);
+    line(chars.slice(at).join("").trim(),x,y+21,34);
+  };
+  const date = new Date(job.created_at).toLocaleDateString("ko-KR",{timeZone:"Asia/Seoul"});
+  line("FAX",100,152,94);
+  line("제안서 송부",335,158,54);
+  ctx.textAlign = "right";
+  line(date,1140,130,32,340);
+  line("표지 포함 총 "+pages+"쪽",1140,183,31,340);
+  ctx.textAlign = "left";
+  rule(239,9);
+  line("수신 기관",100,334,34);
+  entry(job.organization,325,334,57);
+  rule(420);
+  line("담당자",100,489,34);
+  entry(job.recipient || "제안서 담당자님",325,489,45);
+  rule(558);
+  line("수신 팩스",100,624,34);
+  line(job.number.replace(/^(02|0\d{2,3}?)(\d{3,4})(\d{4})$/, "$1-$2-$3"),325,624,51);
+  rule(690,7);
+  line("발신",100,762,34);
+  line("와이즈교육 김경희총국",325,762,41);
+  rule(832);
+  line("첨부 자료",100,948,45);
+  ctx.textAlign = "right";
+  line("총 "+job.files.length+"건",1140,948,34,300);
+  ctx.textAlign = "left";
+  rule(1004,6);
+  job.files.forEach((file,i) => {
+    const y = 1065+i*115;
+    line(String(i+1).padStart(2,"0"),100,y,37);
+    entry(file.title,210,y,38);
+    rule(y+57);
+  });
+  rule(1530,7);
+  line("수신하신 분께서는 담당자에게 전달해 주세요.",100,1606,39);
   return canvas.toDataURL("image/png");
 }
 
