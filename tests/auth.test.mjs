@@ -3198,3 +3198,82 @@ test("Drive setup guidance identifies the disabled Google Cloud project",async()
   const response=Response.json({error:{details:[{reason:"SERVICE_DISABLED",metadata:{consumer:"projects/123456"}}]}},{status:403});
   await assert.rejects(checkDrive(response),/Google Drive API.*프로젝트 번호 123456/);
 });
+
+test("Drive picker verifies permissions before saving the authenticated staff member's default", async()=>{
+  const origin="https://example.org",user={id:"staff"},id=crypto.randomUUID();
+  const config={calendarConfig:()=>({origin,clientId:"12345-test",redirectUri:origin+"/admin/google/callback"}),
+    googleToken:async()=>({scope:"https://www.googleapis.com/auth/drive.file",access_token:"mock"}),
+    encryptToken:s=>Buffer.from(s).toString("base64url"),decryptToken:s=>Buffer.from(s,"base64url").toString()};
+  const auth={requireSalesStaff:async()=>({user})};
+  const drive=load("src/server/fax-drive.ts",{"server-only":{},"next/server":{NextResponse},"./admin-auth":auth,"./google-calendar":config});
+  let writable=false;
+  const saved=[];
+  const folder=load("src/server/drive-folder.ts",{__fetch:async()=>Response.json({
+    id:"chosen",name:"학교 자료",mimeType:"application/vnd.google-apps.folder",permissions:[{type:"anyone",role:"writer"}],
+    capabilities:{canAddChildren:writable}
+  })});
+  const route=load("src/app/admin/google/drive/route.ts",{
+    "node:crypto":crypto,"next/server":{NextResponse},"@/server/admin-auth":auth,"@/server/google-calendar":config,
+    "@/server/fax-drive":drive,"@/server/drive-folder":folder,
+    "../../../../../lib/supabase/service":{createServiceClient:()=>({schema:()=>({from:()=>({
+      upsert:async row=>{saved.push(row);return {error:null};}
+    })})})}
+  });
+  const path=origin+"/admin/google/drive";
+  async function login(pick) {
+    const start=await route.GET(new NextRequest(path+"?id="+id+"&picker="+pick));
+    const state=new URL(start.headers.get("location")).searchParams.get("state");
+    const callback=new NextRequest(origin+"/admin/google/callback?code=mock&state="+state);
+    callback.cookies.set("fax_oauth_"+id,start.cookies.get("fax_oauth_"+id).value);
+    return (await drive.driveCallback(callback,state)).cookies.get("fax_drive_"+id);
+  }
+  let cookie=await login(0);
+  async function post(action) {
+    const req=new NextRequest(path+"?action="+action,{method:"POST",headers:{origin,"x-fax-id":id},body:JSON.stringify({id:"chosen",owner_id:"other"})});
+    req.cookies.set(cookie.name,cookie.value);
+    return route.POST(req);
+  }
+  assert.equal((await post("picker")).status,400);
+  cookie=await login(1);
+  const setup=await post("picker");
+  assert.match(setup.headers.get("cache-control"),/no-store/);
+  assert.equal((await setup.json()).appId,"12345");
+  assert.equal((await post("choose")).status,400);
+  assert.equal(saved.length,0);
+  writable=true;
+  assert.equal((await post("choose")).status,200);
+  assert.deepEqual({...saved[0]},{owner_id:"staff",folder_id:"chosen",folder_name:"학교 자료",link_editable:true});
+});
+
+test("Google Picker accepts folders only and disposes the dialog on selection or cancel",async()=>{
+  let disposed=0;
+  let action="picked";
+  const calls=[];
+  class Picker {
+    setIncludeFolders(){return this;}
+    setSelectFolderEnabled(value){calls.push(value);return this;}
+    setMimeTypes(value){calls.push(value);return this;}
+    setMode(){return this;}
+    setAppId(value){calls.push(value);return this;}
+    setOAuthToken(){return this;}
+    setOrigin(){return this;}
+    setLocale(){return this;}
+    setTitle(){return this;}
+    addView(){return this;}
+    setCallback(cb){this.callback=cb;return this;}
+    build(){return this;}
+    setVisible(){this.callback({action,docs:[{id:"folder_A"}]});}
+    dispose(){disposed++;}
+  }
+  const picker={DocsView:Picker,PickerBuilder:Picker,ViewId:{FOLDERS:"folders"},DocsViewMode:{LIST:"list"},Action:{PICKED:"picked",CANCEL:"cancel"}};
+  const exports={};
+  const code=ts.transpileModule(readFileSync(new URL("../src/app/admin/sales/fax/picker.ts",import.meta.url),"utf8"),
+    {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+  vm.runInNewContext(code,{exports,window:{google:{picker},location:{origin:"https://example.org"}}});
+  const pick=()=>exports.pickFolder({appId:"123",token:"mock"},new AbortController().signal);
+  assert.equal(await pick(),"folder_A");
+  assert.deepEqual(calls,[true,"application/vnd.google-apps.folder","123"]);
+  action="cancel";
+  await assert.rejects(pick(),/취소/);
+  assert.equal(disposed,2);
+});

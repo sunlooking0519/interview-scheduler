@@ -1,6 +1,6 @@
 "use client";
 
-import { saveDrive, folderUrl, type Folder } from "./drive";
+import { chooseFolder, type Connection, saveDrive, folderUrl, type Folder } from "./drive";
 import { defaultFaxRecipient } from "./recipient";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -13,7 +13,7 @@ export type Job = {
   id:string; number:string; organization:string; recipient:string; cover:boolean;
   files:Proposal[]; created_at:string;
 };
-type DriveSettings = { driveFolder?:Folder & {linkEditable:boolean}; driveUnavailable?:boolean };
+type DriveSettings = { pickerProject?:string; driveFolder?:Folder & {linkEditable:boolean}; driveUnavailable?:boolean };
 export type Workspace = DriveSettings & {
   kind:string; org:string; number:string|null; organization:string; files:Proposal[];
   job:Job|null; history:(Job & {result:string; recorded_at:string})[];
@@ -37,7 +37,7 @@ export function Fax({workspace:w,action,suggestions,files,owner}:{owner:string;w
   const changed = !!files && initial.join(",") !== files;
   const [ids,select]=useState<string[]>(changed ? [] : initial);
   const digits=number.replace(/[\s()-]/g,"");
-  if (w.job) return <Prepared driveFolder={w.driveFolder} driveUnavailable={w.driveUnavailable} owner={owner} job={w.job} action={action}/>;
+  if (w.job) return <Prepared pickerProject={w.pickerProject} driveFolder={w.driveFolder} driveUnavailable={w.driveUnavailable} owner={owner} job={w.job} action={action}/>;
   return <>
     <form className={panel} action={action}>
       <input type="hidden" name="files" value={ids.join(",")}/>
@@ -83,11 +83,14 @@ export function Fax({workspace:w,action,suggestions,files,owner}:{owner:string;w
   </>;
 }
 
-function Prepared({job,action,owner,driveFolder,driveUnavailable}:DriveSettings & {owner:string;job:Job;action:Action}) {
+function Prepared({job,action,owner,pickerProject,driveFolder:initialFolder,driveUnavailable}:DriveSettings & {owner:string;job:Job;action:Action}) {
   const [pdf,setPdf]=useState<{files:File[];pages:number;originalSize:number;urls:string[]}|null>(null);
   const [error,fail]=useState("");
   const [note,notify]=useState("");
   const [qr,setQr]=useState("");
+  const [driveFolder,remember]=useState<Folder|undefined>(initialFolder);
+  const [connection,setConnection]=useState<Connection>();
+  const [picking,setPicking]=useState(false);
   const storageKey="fax-drive-folder:"+owner;
   const [folder,setFolder]=useState(()=>{
     if(driveFolder) return folderUrl(driveFolder);
@@ -133,26 +136,47 @@ function Prepared({job,action,owner,driveFolder,driveUnavailable}:DriveSettings 
         {pdf.originalSize>7500000 && <p>모바일팩스용으로 압축했습니다. 미리보기에서 작은 글씨를 확인하세요.</p>}
         {pdf.files.length>1 && <p className="font-semibold text-amber-900">번호순으로 한 파일씩 따로 발송하세요. 모든 파일을 보낸 뒤 성공을 기록하세요.</p>}
         <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <button type="button" className={button} disabled={saving || !!links.length} onClick={async()=>{
+            setDriveError("");
+            setPicking(true);
+            setSaving(true);
+            setConnection(undefined);
+            const controller=new AbortController();
+            setWaiting(controller);
+            try {
+              const selected=await chooseFolder(progress,controller.signal);
+              remember(selected.folder);
+              setFolder(folderUrl(selected.folder));
+              setTarget(null);
+              setConnection(selected.session);
+              progress(selected.folder.name+" 폴더를 기본 위치로 지정했습니다. PDF 저장 버튼을 눌러 주세요.");
+            } catch(e) {
+              progress("");
+              setDriveError(e instanceof Error && /[가-힣]/.test(e.message)?e.message:"Google Picker API 설정과 네트워크 연결을 확인하세요.");
+            } finally {setPicking(false);setWaiting(null);setSaving(false);}
+          }}>{picking?"폴더 선택 중…":"Google 폴더 선택"}</button>
+          <p className="text-sm">기존 폴더는 처음 한 번 직접 선택하세요. 선택한 위치는 이 계정에 저장됩니다. 공유 폴더의 PDF는 다른 사람도 볼 수 있습니다.</p>
           <label className="block font-semibold">Google Drive 저장 폴더
             <input className={field} value={folder} disabled={saving || !!links.length}
-              onChange={e=>{setFolder(e.target.value);setTarget(null);progress("");setDriveError("");}} placeholder="폴더 이름 또는 Google Drive 폴더 링크"/>
+              onChange={e=>{setFolder(e.target.value);setConnection(undefined);setTarget(null);progress("");setDriveError("");}} placeholder="폴더 이름 또는 Google Drive 폴더 링크"/>
           </label>
           {driveFolder && folder===folderUrl(driveFolder) ? <div className="text-sm">
             <a href={folder} target="_blank" rel="noopener noreferrer" className="font-bold underline">기본 저장 위치 · {driveFolder.name} ↗</a>
             {driveFolder.linkEditable && <p className="font-bold text-amber-900">설정 당시 링크가 있는 누구나 편집할 수 있는 폴더입니다. 저장 전에 공유 범위를 확인하세요.</p>}
           </div> : <p className="text-sm">이름을 입력하면 내 드라이브 최상위에 앱 전용 폴더를 만들거나 재사용합니다. 기존 폴더는 앱에 접근 권한이 있는 폴더 링크를 붙여넣으세요. 공유 폴더는 다른 사람도 PDF를 볼 수 있습니다.</p>}
-          {driveUnavailable && <p role="alert">저장 위치를 불러오지 못했습니다. 새로고침하세요.</p>}
-          <button type="button" className={primary} disabled={driveUnavailable || !folder.trim() || saving || links.length===pdf.files.length} onClick={async()=>{
+          {driveUnavailable && !driveFolder && <p role="alert">저장 위치를 불러오지 못했습니다. 새로고침하세요.</p>}
+          <button type="button" className={primary} disabled={(driveUnavailable && !driveFolder) || !folder.trim() || saving || links.length===pdf.files.length} onClick={async()=>{
             setDriveError("");
             setSaving(true);
             const controller=new AbortController();
             setWaiting(controller);
             try {
+              setConnection(undefined);
               await saveDrive(pdf.files,folder,links.length?target:null,links.length,destination=>{
                 setWaiting(null);
                 setTarget(destination);
                 try { localStorage.setItem(storageKey,folderUrl(destination)); } catch { /* optional */ }
-              },url=>setLinks(prev=>[...prev,url]),progress,controller.signal);
+              },url=>setLinks(prev=>[...prev,url]),progress,controller.signal,connection);
             } catch(e) {
               progress("");
               setDriveError(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 연결이 끊겼습니다. 폴더에서 파일을 확인한 뒤 다시 시도하세요.");
@@ -160,6 +184,8 @@ function Prepared({job,action,owner,driveFolder,driveUnavailable}:DriveSettings 
           }}>{saving ? "처리 중…" : links.length===pdf.files.length ? "Drive 저장 완료" : links.length ? "남은 PDF 저장 · Google Drive" : "PDF 저장 · Google Drive"}</button>
           {waiting && <button className={button} type="button" onClick={()=>waiting.abort()}>연결 대기 취소</button>}
           {target && <a className={button} href={folderUrl(target)} target="_blank" rel="noopener noreferrer">{target.name} 폴더 열기 ↗</a>}
+          {(picking || driveError.includes("Google Picker")) && <p className="text-sm">선택기가 열리지 않으면 <a className="font-bold underline" target="_blank" rel="noopener noreferrer"
+            href={"https://console.cloud.google.com/apis/library/picker.googleapis.com"+(pickerProject?"?project="+pickerProject:"")}>이 프로젝트의 Google Picker API 설정</a>을 확인하세요.</p>}
           {driveError && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
             <strong>Drive 저장 미완료</strong><p>{driveError}</p>
             {driveError.includes("Google Drive API") && <a className="font-bold underline" target="_blank" rel="noopener noreferrer"

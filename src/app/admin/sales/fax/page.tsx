@@ -54,6 +54,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   </section>;
   const w: Workspace = data;
   if (w.job) {
+    w.pickerProject = process.env.GOOGLE_CLIENT_ID?.match(/^(\d+)-/)?.[1];
     const {data:pref,error:prefError}=await supabase.schema("scheduler").from("fax_drive_preferences")
       .select("folder_id,folder_name,link_editable").eq("owner_id",user.id).maybeSingle();
     if(prefError) w.driveUnavailable=true;

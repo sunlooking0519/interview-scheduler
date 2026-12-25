@@ -1,6 +1,6 @@
 const base="https://www.googleapis.com/drive/v3/files";
 const folderMime="application/vnd.google-apps.folder";
-const fields="id,name,mimeType,trashed,capabilities(canAddChildren)";
+const fields="id,name,mimeType,trashed,permissions(type,role),capabilities(canAddChildren)";
 export class DriveError extends Error {}
 
 export async function checkDrive(response:Response) {
@@ -15,7 +15,7 @@ export async function checkDrive(response:Response) {
   }
   if(reason==="storageQuotaExceeded") throw new DriveError("Google Drive 저장 공간이 부족합니다.");
   if(response.status===401) throw new DriveError("계정 연결이 만료되었습니다. 다시 저장해 주세요.");
-  if(response.status===404) throw new DriveError("이 계정 또는 앱에서 폴더에 접근할 수 없습니다. 새 폴더 이름을 입력한 뒤 생성된 폴더를 원하는 위치로 이동하세요.");
+  if(response.status===404) throw new DriveError("이 계정 또는 앱에서 폴더에 접근할 수 없습니다. Google 폴더 선택을 눌러 저장할 폴더를 직접 선택하세요.");
   throw new DriveError("Drive 요청에 실패했습니다 ("+response.status+"). 폴더 쓰기 권한을 확인하세요.");
 }
 
@@ -43,5 +43,5 @@ export async function resolveFolder(token:string,input:string) {
   }
   if(!folder.id || folder.trashed || folder.mimeType!==folderMime || !folder.capabilities?.canAddChildren)
     throw new DriveError("파일을 추가할 수 있는 폴더를 선택하세요.");
-  return {id:folder.id as string,name:folder.name as string};
+  return {id:folder.id as string,name:folder.name as string,linkEditable:folder.permissions?.some((p:{type:string;role:string})=>p.type==="anyone" && p.role==="writer") ?? false};
 }

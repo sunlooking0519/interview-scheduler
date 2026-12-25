@@ -26,6 +26,6 @@ export async function driveCallback(req:NextRequest,state:string) {
   const response=new NextResponse(`<!doctype html><meta charset="utf-8"><p>${token?"계정 연결 완료. 팩스 창에서 저장 결과를 확인하세요.":error}</p><script>window.close()</script>`,
     {headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY"}});
   response.cookies.set(key,"",{...cookieOptions,maxAge:0});
-  response.cookies.set("fax_drive_"+id,encryptToken(JSON.stringify({user:user.id,id,token,error,until:Date.now()+600000})),{...cookieOptions,maxAge:600});
+  response.cookies.set("fax_drive_"+id,encryptToken(JSON.stringify({user:user.id,id,token,error,picker:state.startsWith("fax-"+id+"-pick-"),until:Date.now()+600000})),{...cookieOptions,maxAge:600});
   return response;
 }
