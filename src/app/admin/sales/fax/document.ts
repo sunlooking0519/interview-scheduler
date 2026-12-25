@@ -53,19 +53,25 @@ function coverImage(job: Job, pages: number) {
   line("발신",100,762,34);
   line("와이즈교육 김경희총국",325,762,41);
   rule(832);
-  line("첨부 자료",100,948,45);
+  line("첨부 자료",100,910,45);
   ctx.textAlign = "right";
-  line("총 "+job.files.length+"건",1140,948,34,300);
+  line("총 "+job.files.length+"건",1140,910,34,300);
   ctx.textAlign = "left";
-  rule(1004,6);
+  rule(960,6);
   job.files.forEach((file,i) => {
-    const y = 1065+i*115;
+    const y = 1018+i*110;
     line(String(i+1).padStart(2,"0"),100,y,37);
     entry(file.title,210,y,38);
-    rule(y+57);
+    if (i < job.files.length-1) rule(y+55);
   });
-  rule(1530,7);
-  line("수신하신 분께서는 담당자에게 전달해 주세요.",100,1606,39);
+  rule(1420,7);
+  line("수신하신 분께서는",100,1516,34,405);
+  line("담당자에게 전달해 주세요.",100,1568,34,405);
+  ctx.textAlign = "right";
+  line("김경희/ 와이즈교육 41사업단 총국장",1140,1475,35,605);
+  line("010.9646.0519",1140,1540,36,605);
+  line("070.7123.9057",1140,1590,36,605);
+  line("raccoon08@naver.com",1140,1640,34,605);
   return canvas.toDataURL("image/png");
 }
 
