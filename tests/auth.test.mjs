@@ -3004,21 +3004,23 @@ test("fax combines PDFs in selection order with an optional cover, never a login
   }
   const labels = [];
   const { buildFax } = load("src/app/admin/sales/fax/document.ts", {
+    "./compress": load("src/app/admin/sales/fax/compress.ts",{"pdf-lib":lib}),
+    "./recipient": load("src/app/admin/sales/fax/recipient.ts",{}),
     "pdf-lib": lib,
     __fetch: async url => {
       const bytes = files.get(new URL(url,"https://example.org").searchParams.get("id"));
       return bytes ? new Response(bytes,{headers:{"content-type":"application/pdf"}}) : new Response("login");
     },
     __document: { createElement: () => ({
-      getContext: () => ({ fillRect(){}, fillText(label){labels.push(label);} }),
+      getContext: () => ({ fillRect(){},measureText(){return {width:100}}, fillText(label){labels.push(label);} }),
       toDataURL: () => "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a+X8AAAAASUVORK5CYII=",
     }) },
   });
-  const job = {organization:"테스트학교", number:"0621234567", created_at:new Date().toISOString(),
+  const job = {id:"sample",organization:"테스트학교", number:"0621234567", created_at:new Date().toISOString(),
     files:[{id:"520",title:"제안"},{id:"410",title:"소개"}]};
-  const {file,pages} = await buildFax({...job,cover:true});
+  const {files:[file],pages} = await buildFax({...job,cover:true});
   assert.equal(pages,3);
-  assert.ok(labels.includes("총 3쪽 (표지 포함)"));
+  assert.ok(labels.includes("표지 포함 총 3쪽"));
   assert.equal(file.type,"application/pdf");
   const result=await lib.PDFDocument.load(await file.arrayBuffer());
   assert.deepEqual(result.getPages().slice(1).map(p=>p.getWidth()),[520,410]);
@@ -3044,6 +3046,7 @@ test("fax start page searches destinations without losing PDFs and clears a prev
   let index = 0;
   const { StartFax } = load("src/app/admin/proposals/fax/start.tsx", {
     "react/jsx-runtime": jsxRuntime,
+    "@/features/admin/school-filters": {schoolLevels:["초등학교","중학교","고등학교"]},
     "../../sales/fax/proposals": {ProposalPicker: () => null},
     react: {useState(initial) {
       const key = index++;
@@ -3065,13 +3068,14 @@ test("fax start page searches destinations without losing PDFs and clears a prev
   const control = field => controls().find(field);
   control(p=>p.select).select(["b","a"]);
   control(p=>p.type==="search").onChange({target:{value:"광주"}});
-  assert.equal(controls().filter(p=>p.type==="radio").length,1);
-  control(p=>p.type==="radio").onChange();
+  assert.equal(controls().filter(p=>p.type==="checkbox").length,1);
+  control(p=>p.type==="checkbox").onChange({target:{checked:true}});
   assert.equal(control(p=>p.name==="kind").value,"school");
   assert.equal(control(p=>p.name==="files").value,"b,a");
   control(p=>p.type==="search").onChange({target:{value:"센터"}});
   assert.equal(control(p=>p.name==="kind").value,"");
-  assert.equal(control(p=>p.type==="radio").value,"o");
+  control(p=>p.type==="checkbox").onChange({target:{checked:true}});
+  assert.equal(control(p=>p.name==="org").value,"o");
   assert.equal(control(p=>p.name==="files").value,"b,a");
 });
 

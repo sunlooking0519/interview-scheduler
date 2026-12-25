@@ -1,3 +1,4 @@
+import { limit, shrink } from "./compress";
 import { defaultFaxRecipient } from "./recipient";
 import { PDFDocument, PageSizes } from "pdf-lib";
 import type { Job } from "./fax";
@@ -89,5 +90,9 @@ export async function buildFax(job: Job) {
     page.drawImage(image,{x:0,y:0,...page.getSize()});
   }
   const pdf = await doc.save();
-  return { file: new File([new Uint8Array(pdf)],"fax.pdf",{type:"application/pdf"}), pages:doc.getPageCount() };
+  const originalSize = pdf.length;
+  const parts = originalSize > limit ? await shrink(pdf) : [pdf];
+  const name = job.organization.replace(/[^가-힣a-zA-Z0-9_-]/g,"_").slice(0,60)+"_팩스_"+job.id.slice(0,8);
+  const files = parts.map((part,i)=>new File([new Uint8Array(part)],name+(parts.length>1?"_"+String(i+1).padStart(3,"0"):"")+".pdf",{type:"application/pdf"}));
+  return { files, originalSize, pages:doc.getPageCount() };
 }

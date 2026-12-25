@@ -1,3 +1,4 @@
+import { driveCallback } from "@/server/fax-drive";
 import { timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse, type NextRequest } from "next/server";
@@ -7,6 +8,8 @@ import { createServiceClient } from "../../../../../lib/supabase/service";
 import { scheduleCalendarSync } from "@/server/calendar-sync";
 
 export async function GET(request: NextRequest) {
+  const oauthState = request.nextUrl.searchParams.get("state");
+  if (oauthState?.startsWith("fax-")) return driveCallback(request,oauthState);
   const { user } = await requireAdmin();
   const store = await cookies();
   const saved = store.get("google_calendar_oauth")?.value;

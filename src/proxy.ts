@@ -8,7 +8,9 @@ export async function proxy(request: NextRequest) {
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const isLoginPage = ["/admin/login", "/admin/signup"].includes(request.nextUrl.pathname);
   const adminOnly = request.nextUrl.pathname.startsWith("/admin/members");
-  const salesOnly = request.nextUrl.pathname.startsWith("/admin/sales");
+  const salesOnly = request.nextUrl.pathname.startsWith("/admin/sales") ||
+    request.nextUrl.pathname === "/admin/google/drive" ||
+    (request.nextUrl.pathname === "/admin/google/callback" && request.nextUrl.searchParams?.get("state")?.startsWith("fax-"));
 
   function loginRedirect() {
     const target = request.nextUrl.clone();

@@ -1,5 +1,6 @@
 "use client";
 
+import { saveDrive } from "./drive";
 import { defaultFaxRecipient } from "./recipient";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -82,22 +83,23 @@ export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;
 }
 
 function Prepared({job,action}:{job:Job;action:Action}) {
-  const [pdf,setPdf]=useState<{file:File;pages:number;url:string}|null>(null);
+  const [pdf,setPdf]=useState<{files:File[];pages:number;originalSize:number;urls:string[]}|null>(null);
   const [error,fail]=useState("");
   const [note,notify]=useState("");
   const [qr,setQr]=useState("");
-  const [shareable,allowShare]=useState(false);
+  const [saving,setSaving]=useState(false);
+  const [links,setLinks]=useState<string[]>([]);
   useEffect(()=>{
-    let closed=false, url="";
+    let closed=false;
+    let urls:string[]=[];
     import("./document").then(m=>m.buildFax(job)).then(result=>{
       if (closed) return;
-      url=URL.createObjectURL(result.file);
-      setPdf({...result,url});
-      allowShare(!!navigator.canShare?.({files:[result.file]}));
+      urls=result.files.map(file=>URL.createObjectURL(file));
+      setPdf({...result,urls});
     }).catch(e=>{
       if (!closed) fail(e instanceof Error && /[가-힣]/.test(e.message)?e.message:"PDF를 만들 수 없습니다. 암호 설정이나 파일 손상 여부를 확인하세요.");
     });
-    return ()=>{closed=true;if(url) URL.revokeObjectURL(url);};
+    return ()=>{closed=true;urls.forEach(url=>URL.revokeObjectURL(url));};
   },[job]);
   return <>
     <section className={panel}>
@@ -116,15 +118,30 @@ function Prepared({job,action}:{job:Job;action:Action}) {
         같은 계정으로 로그인하세요. 준비 후 30분간 유효합니다.
       </div>}
       {error ? <p role="alert" className="text-red-700">{error}</p> : !pdf ? <p role="status">PDF 준비 중…</p> : <>
-        <p className="font-bold">총 {pdf.pages}쪽 · {(pdf.file.size/1048576).toFixed(2)}MB</p>
-        <div className="flex flex-wrap gap-2">
-          <a href={pdf.url} target="_blank" rel="noopener noreferrer" className={button}>미리보기</a>
-          <a href={pdf.url} download="fax.pdf" className={button}>PDF 저장</a>
-          {shareable && <button className={primary} onClick={async()=>{
-            try {await navigator.share({files:[pdf.file]});notify("공유 후 팩스 앱에서 발송 결과를 확인하세요.");}
+        <p className="font-bold">총 {pdf.pages}쪽 · 원본 {(pdf.originalSize/1e6).toFixed(2)}MB · 발송용 {pdf.files.length}개</p>
+        {pdf.originalSize>7500000 && <p>모바일팩스용으로 압축했습니다. 미리보기에서 작은 글씨를 확인하세요.</p>}
+        {pdf.files.length>1 && <p className="font-semibold text-amber-900">번호순으로 한 파일씩 따로 발송하세요. 모든 파일을 보낸 뒤 성공을 기록하세요.</p>}
+        <button className={primary} disabled={saving || links.length===pdf.files.length} onClick={async()=>{
+          setSaving(true); notify("");
+          try {
+            await saveDrive(pdf.files,(_,url)=>setLinks(prev=>[...prev,url]),links.length);
+            notify("내 드라이브에 저장했습니다. 모바일팩스에서 문서를 첨부하세요.");
+          } catch(e) {
+            notify(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 여부를 내 드라이브에서 확인하고 다시 시도하세요.");
+          } finally { setSaving(false); }
+        }}>{saving ? "Google 계정 연결 및 저장 중…" : links.length===pdf.files.length ? "Drive 저장 완료" : links.length ? "남은 PDF 저장 · Google Drive" : "PDF 저장 · Google Drive"}</button>
+        {pdf.files.map((file,i)=><div key={file.name} className="space-y-2">
+          <p className="break-all">{file.name} · {(file.size/1e6).toFixed(2)}MB</p>
+          <div className="flex flex-wrap gap-2">
+          <a href={pdf.urls[i]} target="_blank" rel="noopener noreferrer" className={button}>미리보기</a>
+          <a href={pdf.urls[i]} download={file.name} className={button}>기기에 저장</a>
+          {links[i] && <a className={button} href={links[i]} target="_blank" rel="noopener noreferrer">Drive에서 열기</a>}
+          {navigator.canShare?.({files:[file]}) && <button className={primary} onClick={async()=>{
+            try {await navigator.share({files:[file]});notify("공유 후 팩스 앱에서 발송 결과를 확인하세요.");}
             catch(e){if (!(e instanceof Error && e.name==="AbortError")) notify("공유할 수 없습니다. PDF를 저장한 뒤 앱에서 첨부하세요.");}
           }}>팩스 앱으로 공유</button>}
-        </div>
+          </div>
+        </div>)}
         <p className="text-sm text-slate-600">공유 버튼이나 팩스 앱이 보이지 않으면 PDF를 저장한 뒤 앱에서 첨부하세요.</p>
       </>}
       {note && <p role="status">{note}</p>}

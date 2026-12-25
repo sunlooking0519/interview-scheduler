@@ -11,3 +11,4 @@ supabase/private/
 imports/school-management/*.xlsx
 docs/11월영업권정리.xlsx
 docs/11월영업권정리-import.sql
+/public/fax-pdf/
