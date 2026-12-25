@@ -19,6 +19,7 @@ export function SalesLeadCreator() {
   const [croppedFile, setCroppedFile] = useState<File | null>(null);
   const [fields, setFields] = useState<SalesCardFields>(emptyFields);
   const [role, setRole] = useState("");
+  const [department, setDepartment] = useState("");
   const [kind, setKind] = useState<SalesKind>("institution");
   const [kindTouched, setKindTouched] = useState(false);
   const [ocrText, setOcrText] = useState("");
@@ -39,6 +40,7 @@ export function SalesLeadCreator() {
     setCroppedFile(null);
     setOcrText("");
     setFields(emptyFields);
+    setDepartment("");
     setRole("");
     setKind("institution");
     setKindTouched(false);
@@ -109,7 +111,7 @@ export function SalesLeadCreator() {
         if (error) throw new Error("명함 업로드에 실패했습니다. sales-cards 버킷과 관리자 권한을 확인해 주세요.");
       }
       const result = await createSalesLead({
-        organizationId, name: fields.organization, kind,
+        organizationId, name: fields.organization, kind, department,
         contact: { name: fields.name, title: fields.title, role, phone: fields.phone, mobile: fields.mobile, email: fields.email },
         imagePath, ocrText,
       });
@@ -125,7 +127,7 @@ export function SalesLeadCreator() {
 
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
     <h2 className="text-lg font-bold">영업 대상 추가</h2>
-    <p className="mt-1 text-sm text-slate-600">명함 촬영 또는 앨범 선택 → 글자 인식 → 내용 확인 후 등록. 같은 이름의 기관이 있으면 새 기관 대신 그 기관에 담당자를 추가합니다.</p>
+    <p className="mt-1 text-sm text-slate-600">기관명과 부서명이 같으면 기존 대상에 담당자를 추가합니다. 부서별로 진행 단계를 따로 관리할 수 있습니다.</p>
     <form onSubmit={(event) => void submit(event)} className="mt-4 space-y-5">
       <div className="rounded-xl border border-dashed border-indigo-300 bg-indigo-50/50 p-4">
         <h3 className="font-semibold text-indigo-950">1. 명함 사진 준비</h3>
@@ -136,6 +138,7 @@ export function SalesLeadCreator() {
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="block text-sm font-medium sm:col-span-2">기관·학교·업체명 <span className="text-red-600">*</span><input required maxLength={200} value={fields.organization} onChange={(event) => { const organization = event.target.value; setFields({ ...fields, organization }); if (!kindTouched) setKind(organization ? classifySalesCard(organization) : "institution"); }} placeholder="기관·학교·업체명" className={inputClass}/></label>
+        <label className="block text-sm font-medium sm:col-span-2">부서명 (선택)<input maxLength={100} value={department} onChange={(event) => setDepartment(event.target.value)} placeholder="예: 취업지원센터" className={inputClass}/></label>
         <label className="block text-sm font-medium">대상 유형<select value={kind} onChange={(event) => { setKind(event.target.value as SalesKind); setKindTouched(true); }} className={inputClass}><option value="institution">기관</option><option value="school">학교</option><option value="other">기타·업체</option></select></label>
         <label className="block text-sm font-medium">담당자 이름<input maxLength={120} value={fields.name} onChange={(event) => setFields({ ...fields, name: event.target.value })} placeholder="담당자 이름" className={inputClass}/></label>
         <label className="block text-sm font-medium">직책<input maxLength={120} value={fields.title} onChange={(event) => setFields({ ...fields, title: event.target.value })} placeholder="직책" className={inputClass}/></label>

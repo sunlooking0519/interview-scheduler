@@ -1253,6 +1253,29 @@ test("activity edit sends only correction fields, checks version, and refreshes 
   assert.equal((await actions.editSalesActivity({ error: "", saved: false }, form)).saved, false);
 });
 
+test("sales lookups distinguish departments at the same school", async () => {
+  const lookups = [];
+  const supabase = { schema: () => ({
+    rpc: async (_, args) => {
+      lookups.push(args.p_name);
+      return { data: args.p_name, error: null };
+    },
+  }) };
+  const actions = load("src/app/admin/sales/actions.ts", {
+    "next/cache": { revalidatePath() {} }, "next/navigation": { redirect },
+    "@/server/calendar-sync": {}, "@/server/google-calendar": {},
+    "@/server/admin-auth": { requireAdmin: async () => ({ user: admin, supabase }) },
+  });
+  for (const department of [" 취업지원센터 ", "입학처"]) {
+    const result = await actions.createSalesLead({
+      organizationId: "12345678-1234-1234-1234-123456789abc", name: "한빛대학교", kind: "school",
+      department, contact: {}, imagePath: "", ocrText: "",
+    });
+    assert.equal(result.error, "");
+  }
+  assert.deepEqual(lookups, ["한빛대학교 · 취업지원센터", "한빛대학교 · 입학처"]);
+});
+
 test("another business card at the same organization adds a contact without another organization card", async () => {
   const proposedId = "12345678-1234-1234-1234-123456789abc";
   const existingId = "22222222-2222-2222-2222-222222222222";

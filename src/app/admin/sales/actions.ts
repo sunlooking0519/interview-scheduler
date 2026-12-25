@@ -18,6 +18,7 @@ const toKoreaDate = (value: string) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(va
 
 export async function createSalesLead(input: {
   organizationId: string;
+  department?: string;
   name: string;
   kind: SalesKind;
   contact: Omit<SalesCardFields, "organization"> & { role?: string };
@@ -26,7 +27,10 @@ export async function createSalesLead(input: {
 }) {
   const { user, supabase } = await requireSalesStaff();
   const organizationId = input.organizationId;
-  const name = input.name.trim().replace(/\s+/g, " ");
+  const base = input.name.trim().replace(/\s+/g, " ");
+  const department = input.department?.trim().replace(/\s+/g, " ");
+  if (!base || department?.includes(" · ")) return { id: "", error: "기관명과 부서명을 확인해 주세요." };
+  const name = department ? `${base} · ${department}` : base;
   const contactInput = input.contact ?? { name: "", title: "", role: "", phone: "", mobile: "", email: "" };
   const contact = Object.fromEntries(
     (["name", "title", "role", "phone", "mobile", "email"] as const).map((key) => [key, String(contactInput[key] ?? "").trim()]),
@@ -461,6 +465,21 @@ export async function recordOrganizationContactState(_previous: { error: string;
   revalidatePath("/admin/sales");
   revalidatePath(salesPath(organizationId));
   return { error: "", saved: true };
+}
+
+export async function moveSalesContact(data: FormData) {
+  const { supabase } = await requireSalesStaff();
+  const source = validId(field(data, "organization_id"));
+  const department = field(data, "department").replace(/\s+/g, " ");
+  if (!department || department.length > 100 || department.includes(" · ")) throw new Error("부서명을 확인해 주세요.");
+  const { data: target, error } = await supabase.schema("scheduler").rpc("move_sales_contact", {
+    p_source: source, p_contact: validId(field(data, "id")), p_department: department,
+  });
+  if (error || !target) throw new Error("부서 이동에 실패했습니다. 현재 부서와 다른 이름인지, 부서 이동 SQL이 적용됐는지 확인해 주세요.");
+  revalidatePath("/admin/sales");
+  revalidatePath(salesPath(source));
+  revalidatePath(salesPath(target));
+  redirect(salesPath(target));
 }
 
 export async function createContact(data: FormData) {

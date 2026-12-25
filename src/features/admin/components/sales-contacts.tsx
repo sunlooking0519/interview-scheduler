@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { createContact, updateContact } from "@/app/admin/sales/actions";
+import { createContact, moveSalesContact, updateContact } from "@/app/admin/sales/actions";
 
 type Contact = {
   id: string;
@@ -15,10 +15,10 @@ type Card = { id: string; contact_id: string | null; url: string };
 
 const input = "w-full min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-sm";
 
-export function SalesContacts({ organizationId, contacts, cards }: { organizationId: string; contacts: Contact[]; cards: Card[] }) {
+export function SalesContacts({ organizationId, contacts, cards, canMove }: { organizationId: string; contacts: Contact[]; cards: Card[]; canMove: boolean }) {
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
     <h2 className="text-lg font-bold">담당자 {contacts.length}명</h2>
-    <p className="mt-1 text-sm text-slate-600">같은 기관의 담당자별 역할과 연락처, 명함을 관리합니다. 미팅에는 해당 담당자를 따로 지정할 수 있습니다.</p>
+    <p className="mt-1 text-sm text-slate-600">진행 단계가 다른 담당자는 부서별로 분리하세요. 같은 부서의 담당자는 진행 단계를 공유합니다.</p>
     <div className="mt-4 grid gap-3 lg:grid-cols-2">{contacts.map((contact) => {
       const linkedCards = cards.filter((businessCard) => businessCard.contact_id === contact.id);
       return <article key={contact.id} className="rounded-xl border border-slate-200 p-3 sm:p-4">
@@ -36,6 +36,16 @@ export function SalesContacts({ organizationId, contacts, cards }: { organizatio
           <label className="text-xs text-slate-600 sm:col-span-2">담당자 메모<textarea name="notes" maxLength={2000} defaultValue={contact.notes ?? ""} className={`${input} mt-1`}/></label>
           <button className="rounded-xl border border-indigo-300 px-3 py-2 text-sm font-semibold text-indigo-700 sm:justify-self-start">담당자 저장</button>
         </form>
+        {canMove && <details className="mt-4 border-t border-slate-200 pt-3 text-sm">
+          <summary className="cursor-pointer font-semibold text-indigo-700">다른 부서로 분리·이동</summary>
+          <p className="my-2 text-slate-600">저장된 담당자 정보와 연결된 명함·미팅을 옮깁니다. 제안서와 기관 메모는 여기에 남습니다. 새 부서는 신규 단계로 시작하며 기존 부서는 현재 단계를 유지합니다.</p>
+          <form action={moveSalesContact} className="flex flex-wrap gap-2">
+            <input type="hidden" name="organization_id" value={organizationId}/>
+            <input type="hidden" name="id" value={contact.id}/>
+            <input name="department" required maxLength={100} aria-label="이동할 부서명" placeholder="부서명 입력" className={`${input} flex-1`}/>
+            <button className="rounded-xl bg-indigo-600 px-4 py-2 text-white">부서로 이동</button>
+          </form>
+        </details>}
       </article>;
     })}</div>
     <form action={createContact} className="mt-4 grid gap-2 rounded-xl bg-slate-50 p-3 sm:grid-cols-2">
