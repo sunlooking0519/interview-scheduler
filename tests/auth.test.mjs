@@ -3112,3 +3112,83 @@ test("school follow-up shows the shared fax number and saves fax contact indepen
   assert.equal((await saveSchoolFollowUp({...form,contactFax:"",contactMethod:"call"})).saved,true);
   assert.equal(calls[1].args.p_fax,"");
 });
+
+test("fax Drive checks explicit folder permissions and never falls back to root on denial", async()=>{
+  const calls=[];
+  const folder={id:"abc",name:"자료",mimeType:"application/vnd.google-apps.folder",capabilities:{canAddChildren:true}};
+  const {resolveFolder}=load("src/server/drive-folder.ts",{
+    __fetch:async(url,opts)=>{
+      calls.push(opts.method);
+      return url.includes("/abc?") ? Response.json(folder) : new Response("{}",{status:404});
+    }
+  });
+  const result=await resolveFolder("test","https://drive.google.com/drive/u/0/folders/abc?usp=sharing");
+  assert.equal(result.id,"abc");
+  await assert.rejects(resolveFolder("test","https://drive.google.com/drive/folders/hidden"),/접근/);
+  folder.capabilities.canAddChildren=false;
+  await assert.rejects(resolveFolder("test","https://drive.google.com/drive/folders/abc"),/추가/);
+  assert.deepEqual(calls,["GET","GET","GET"]);
+});
+
+test("fax Drive creates a named folder only when absent and refuses ambiguous names",async()=>{
+  const files=[];
+  const {resolveFolder}=load("src/server/drive-folder.ts",{__fetch:async(url,opts)=>{
+    if(opts.method==="GET") return Response.json({files});
+    const body=JSON.parse(opts.body);
+    assert.deepEqual(body.parents,["root"]);
+    const folder={...body,id:"new",capabilities:{canAddChildren:true}};
+    files.push(folder);
+    return Response.json(folder);
+  }});
+  assert.equal((await resolveFolder("test","팩스 발송")).id,"new");
+  assert.equal((await resolveFolder("test","팩스 발송")).id,"new");
+  assert.equal(files.length,1);
+  files.push({...files[0],id:"other"});
+  await assert.rejects(resolveFolder("test","팩스 발송"),/여러 개/);
+});
+
+test("fax Drive OAuth works without an opener and only confirms a complete upload in the chosen folder", async()=>{
+  const origin="https://example.org";
+  const user={id:"staff"};
+  const id=crypto.randomUUID();
+  const config={calendarConfig:()=>({origin,clientId:"test",redirectUri:origin+"/admin/google/callback"}),
+    googleToken:async()=>({scope:"https://www.googleapis.com/auth/drive.file",access_token:"secret"}),
+    encryptToken:s=>Buffer.from(s).toString("base64url"),decryptToken:s=>Buffer.from(s,"base64url").toString()};
+  const auth={requireSalesStaff:async()=>({user})};
+  const drive=load("src/server/fax-drive.ts",{"server-only":{},"next/server":{NextResponse},"./admin-auth":auth,"./google-calendar":config});
+  let parent="chosen";
+  const route=load("src/app/admin/google/drive/route.ts",{
+    "node:crypto":crypto,"next/server":{NextResponse},"@/server/admin-auth":auth,"@/server/google-calendar":config,
+    "@/server/fax-drive":drive,"@/server/drive-folder":load("src/server/drive-folder.ts",{}),
+    __fetch:async(url,opts)=>{
+      if(opts.method==="POST"){
+        assert.deepEqual(JSON.parse(opts.body).parents,["chosen"]);
+        return new Response(null,{headers:{location:"https://www.googleapis.com/upload/test"}});
+      }
+      if(opts.headers["Content-Range"]==="bytes 0-3145727/4000000")
+        return new Response(null,{status:308,headers:{range:"bytes=0-3145727"}});
+      assert.equal(opts.headers["Content-Range"],"bytes 3145728-3999999/4000000");
+      return Response.json({id:"pdf",size:"4000000",parents:[parent]});
+    }
+  });
+  const path=origin+"/admin/google/drive";
+  const login=await route.GET(new NextRequest(path+"?id="+id));
+  const state=new URL(login.headers.get("location")).searchParams.get("state");
+  const callback=new NextRequest(origin+"/admin/google/callback?code=mock&state="+state);
+  callback.cookies.set("fax_oauth_"+id,login.cookies.get("fax_oauth_"+id).value);
+  const done=await drive.driveCallback(callback,state);
+  assert.doesNotMatch(await done.text(),/secret|opener/);
+  const cookie=done.cookies.get("fax_drive_"+id);
+  assert.ok(cookie.httpOnly);
+  async function post(action,body,headers={}) {
+    const req=new NextRequest(path+"?action="+action,{method:"POST",headers:{origin,"x-fax-id":id,...headers},body});
+    req.cookies.set(cookie.name,cookie.value);
+    return (await route.POST(req)).json();
+  }
+  const {session}=await post("start",JSON.stringify({folder:"chosen",name:"test.pdf",size:4000000}));
+  const chunk=offset=>post("chunk",new Uint8Array(offset?854272:3145728),{"x-fax-session":session,"x-fax-offset":String(offset)});
+  assert.equal((await chunk(0)).next,3145728);
+  assert.equal((await chunk(3145728)).file,"pdf");
+  parent="wrong";
+  assert.match((await chunk(3145728)).error,/위치/);
+});

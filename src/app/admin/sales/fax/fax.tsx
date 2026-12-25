@@ -1,6 +1,6 @@
 "use client";
 
-import { saveDrive } from "./drive";
+import { saveDrive, folderUrl, type Folder } from "./drive";
 import { defaultFaxRecipient } from "./recipient";
 import { useEffect, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -28,7 +28,7 @@ function Submit({value, label, disabled=false}: {value:string; label:string; dis
   return <button name="action" value={value} disabled={disabled || pending} className={value==="failed"?button:primary}>{label}</button>;
 }
 
-export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;files:string;action:Action;suggestions:string[]}) {
+export function Fax({workspace:w,action,suggestions,files,owner}:{owner:string;workspace:Workspace;files:string;action:Action;suggestions:string[]}) {
   const [number,setNumber]=useState(w.number || "");
   const [reading,read]=useState(false);
   const [note,notify]=useState("");
@@ -36,7 +36,7 @@ export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;
   const changed = !!files && initial.join(",") !== files;
   const [ids,select]=useState<string[]>(changed ? [] : initial);
   const digits=number.replace(/[\s()-]/g,"");
-  if (w.job) return <Prepared job={w.job} action={action}/>;
+  if (w.job) return <Prepared owner={owner} job={w.job} action={action}/>;
   return <>
     <form className={panel} action={action}>
       <input type="hidden" name="files" value={ids.join(",")}/>
@@ -82,11 +82,19 @@ export function Fax({workspace:w,action,suggestions,files}:{workspace:Workspace;
   </>;
 }
 
-function Prepared({job,action}:{job:Job;action:Action}) {
+function Prepared({job,action,owner}:{owner:string;job:Job;action:Action}) {
   const [pdf,setPdf]=useState<{files:File[];pages:number;originalSize:number;urls:string[]}|null>(null);
   const [error,fail]=useState("");
   const [note,notify]=useState("");
   const [qr,setQr]=useState("");
+  const storageKey="fax-drive-folder:"+owner;
+  const [folder,setFolder]=useState(()=>{
+    try { return localStorage.getItem(storageKey) || "팩스 발송"; }
+    catch { return "팩스 발송"; }
+  });
+  const [waiting,setWaiting]=useState<AbortController|null>(null);
+  const [target,setTarget]=useState<Folder|null>(null);
+  const [status,progress]=useState("");
   const [saving,setSaving]=useState(false);
   const [links,setLinks]=useState<string[]>([]);
   useEffect(()=>{
@@ -121,15 +129,30 @@ function Prepared({job,action}:{job:Job;action:Action}) {
         <p className="font-bold">총 {pdf.pages}쪽 · 원본 {(pdf.originalSize/1e6).toFixed(2)}MB · 발송용 {pdf.files.length}개</p>
         {pdf.originalSize>7500000 && <p>모바일팩스용으로 압축했습니다. 미리보기에서 작은 글씨를 확인하세요.</p>}
         {pdf.files.length>1 && <p className="font-semibold text-amber-900">번호순으로 한 파일씩 따로 발송하세요. 모든 파일을 보낸 뒤 성공을 기록하세요.</p>}
-        <button className={primary} disabled={saving || links.length===pdf.files.length} onClick={async()=>{
-          setSaving(true); notify("");
-          try {
-            await saveDrive(pdf.files,(_,url)=>setLinks(prev=>[...prev,url]),links.length);
-            notify("내 드라이브에 저장했습니다. 모바일팩스에서 문서를 첨부하세요.");
-          } catch(e) {
-            notify(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 여부를 내 드라이브에서 확인하고 다시 시도하세요.");
-          } finally { setSaving(false); }
-        }}>{saving ? "Google 계정 연결 및 저장 중…" : links.length===pdf.files.length ? "Drive 저장 완료" : links.length ? "남은 PDF 저장 · Google Drive" : "PDF 저장 · Google Drive"}</button>
+        <div className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <label className="block font-semibold">Google Drive 저장 폴더
+            <input className={field} value={folder} disabled={saving || !!links.length}
+              onChange={e=>{setFolder(e.target.value);setTarget(null);progress("");}} placeholder="폴더 이름 또는 Google Drive 폴더 링크"/>
+          </label>
+          <p className="text-sm">이름을 입력하면 내 드라이브 최상위에 앱 전용 폴더를 만들거나 재사용합니다. 기존 폴더는 앱에 접근 권한이 있는 폴더 링크를 붙여넣으세요. 공유 폴더는 다른 사람도 PDF를 볼 수 있습니다.</p>
+          <button type="button" className={primary} disabled={!folder.trim() || saving || links.length===pdf.files.length} onClick={async()=>{
+            setSaving(true);
+            const controller=new AbortController();
+            setWaiting(controller);
+            try {
+              await saveDrive(pdf.files,folder,links.length?target:null,links.length,destination=>{
+                setWaiting(null);
+                setTarget(destination);
+                try { localStorage.setItem(storageKey,folderUrl(destination)); } catch { /* optional */ }
+              },url=>setLinks(prev=>[...prev,url]),progress,controller.signal);
+            } catch(e) {
+              progress(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 연결이 끊겼습니다. 폴더에서 파일을 확인한 뒤 다시 시도하세요.");
+            } finally { setWaiting(null); setSaving(false); }
+          }}>{saving ? "처리 중…" : links.length===pdf.files.length ? "Drive 저장 완료" : links.length ? "남은 PDF 저장 · Google Drive" : "PDF 저장 · Google Drive"}</button>
+          {waiting && <button className={button} type="button" onClick={()=>waiting.abort()}>연결 대기 취소</button>}
+          {target && <a className={button} href={folderUrl(target)} target="_blank" rel="noopener noreferrer">{target.name} 폴더 열기 ↗</a>}
+          {status && <p className="text-sm font-semibold" role="status">{status}</p>}
+        </div>
         {pdf.files.map((file,i)=><div key={file.name} className="space-y-2">
           <p className="break-all">{file.name} · {(file.size/1e6).toFixed(2)}MB</p>
           <div className="flex flex-wrap gap-2">

@@ -68,7 +68,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     {isAdmin(user) && <Link className="ml-4 font-semibold text-indigo-700" href="/admin/proposals/fax">다른 기관에 팩스 발송 →</Link>}
     <h1 className="break-words text-2xl font-bold">{w.organization} · 팩스</h1>
     {Object.hasOwn(messages,result) && <p role="status" className="rounded-xl bg-indigo-50 p-3">{messages[result]}</p>}
-    <Fax files={typeof files === "string" ? files : ""} key={job || home + w.number + files} workspace={w} suggestions={[...suggestions]} action={update.bind(null,w.kind,w.org,job || "")}/>
+    <Fax owner={user.id} files={typeof files === "string" ? files : ""} key={job || home + w.number + files} workspace={w} suggestions={[...suggestions]} action={update.bind(null,w.kind,w.org,job || "")}/>
     {job && <Link href={home} className="block text-indigo-700 underline">번호와 자료 다시 선택</Link>}
     <section className="space-y-3">
       <h2 className="font-bold">팩스 발송 이력 · 최근 30건 (직접 기록)</h2>
