@@ -53,6 +53,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     <Link href="/admin" className="underline">관리자 홈</Link>
   </section>;
   const w: Workspace = data;
+  if (w.job) {
+    const {data:pref,error:prefError}=await supabase.schema("scheduler").from("fax_drive_preferences")
+      .select("folder_id,folder_name,link_editable").eq("owner_id",user.id).maybeSingle();
+    if(prefError) w.driveUnavailable=true;
+    else if(pref) w.driveFolder={id:pref.folder_id,name:pref.folder_name,linkEditable:pref.link_editable};
+  }
   const suggestions = new Set<string>();
   if (w.kind === "sales" && !w.job) {
     const { data: cards } = await supabase.schema("scheduler").from("sales_business_cards")

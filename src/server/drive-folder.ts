@@ -7,8 +7,12 @@ export async function checkDrive(response:Response) {
   if(response.ok) return;
   const body=await response.json().catch(()=>null);
   const reason=body?.error?.errors?.[0]?.reason;
-  if(reason==="accessNotConfigured" || body?.error?.details?.some((d:{reason:string})=>d.reason==="SERVICE_DISABLED"))
-    throw new DriveError("Google Cloud 프로젝트에서 Google Drive API를 사용 설정해 주세요.");
+  const disabled=body?.error?.details?.find((d:{reason:string})=>d.reason==="SERVICE_DISABLED");
+  if(reason==="accessNotConfigured" || disabled) {
+    const project=String(disabled?.metadata?.consumer ?? "").match(/^projects\/(\d+)$/)?.[1] ||
+      process.env.GOOGLE_CLIENT_ID?.match(/^(\d+)-/)?.[1];
+    throw new DriveError("Google Cloud에서 Google Drive API를 사용 설정한 후 다시 저장하세요."+(project?" 프로젝트 번호 "+project:""));
+  }
   if(reason==="storageQuotaExceeded") throw new DriveError("Google Drive 저장 공간이 부족합니다.");
   if(response.status===401) throw new DriveError("계정 연결이 만료되었습니다. 다시 저장해 주세요.");
   if(response.status===404) throw new DriveError("이 계정 또는 앱에서 폴더에 접근할 수 없습니다. 새 폴더 이름을 입력한 뒤 생성된 폴더를 원하는 위치로 이동하세요.");

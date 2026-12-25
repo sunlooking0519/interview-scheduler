@@ -13,7 +13,8 @@ export type Job = {
   id:string; number:string; organization:string; recipient:string; cover:boolean;
   files:Proposal[]; created_at:string;
 };
-export type Workspace = {
+type DriveSettings = { driveFolder?:Folder & {linkEditable:boolean}; driveUnavailable?:boolean };
+export type Workspace = DriveSettings & {
   kind:string; org:string; number:string|null; organization:string; files:Proposal[];
   job:Job|null; history:(Job & {result:string; recorded_at:string})[];
 };
@@ -36,7 +37,7 @@ export function Fax({workspace:w,action,suggestions,files,owner}:{owner:string;w
   const changed = !!files && initial.join(",") !== files;
   const [ids,select]=useState<string[]>(changed ? [] : initial);
   const digits=number.replace(/[\s()-]/g,"");
-  if (w.job) return <Prepared owner={owner} job={w.job} action={action}/>;
+  if (w.job) return <Prepared driveFolder={w.driveFolder} driveUnavailable={w.driveUnavailable} owner={owner} job={w.job} action={action}/>;
   return <>
     <form className={panel} action={action}>
       <input type="hidden" name="files" value={ids.join(",")}/>
@@ -82,19 +83,21 @@ export function Fax({workspace:w,action,suggestions,files,owner}:{owner:string;w
   </>;
 }
 
-function Prepared({job,action,owner}:{owner:string;job:Job;action:Action}) {
+function Prepared({job,action,owner,driveFolder,driveUnavailable}:DriveSettings & {owner:string;job:Job;action:Action}) {
   const [pdf,setPdf]=useState<{files:File[];pages:number;originalSize:number;urls:string[]}|null>(null);
   const [error,fail]=useState("");
   const [note,notify]=useState("");
   const [qr,setQr]=useState("");
   const storageKey="fax-drive-folder:"+owner;
   const [folder,setFolder]=useState(()=>{
+    if(driveFolder) return folderUrl(driveFolder);
     try { return localStorage.getItem(storageKey) || "팩스 발송"; }
     catch { return "팩스 발송"; }
   });
   const [waiting,setWaiting]=useState<AbortController|null>(null);
   const [target,setTarget]=useState<Folder|null>(null);
   const [status,progress]=useState("");
+  const [driveError,setDriveError]=useState("");
   const [saving,setSaving]=useState(false);
   const [links,setLinks]=useState<string[]>([]);
   useEffect(()=>{
@@ -132,10 +135,15 @@ function Prepared({job,action,owner}:{owner:string;job:Job;action:Action}) {
         <div className="space-y-3 rounded-xl border border-slate-200 p-4">
           <label className="block font-semibold">Google Drive 저장 폴더
             <input className={field} value={folder} disabled={saving || !!links.length}
-              onChange={e=>{setFolder(e.target.value);setTarget(null);progress("");}} placeholder="폴더 이름 또는 Google Drive 폴더 링크"/>
+              onChange={e=>{setFolder(e.target.value);setTarget(null);progress("");setDriveError("");}} placeholder="폴더 이름 또는 Google Drive 폴더 링크"/>
           </label>
-          <p className="text-sm">이름을 입력하면 내 드라이브 최상위에 앱 전용 폴더를 만들거나 재사용합니다. 기존 폴더는 앱에 접근 권한이 있는 폴더 링크를 붙여넣으세요. 공유 폴더는 다른 사람도 PDF를 볼 수 있습니다.</p>
-          <button type="button" className={primary} disabled={!folder.trim() || saving || links.length===pdf.files.length} onClick={async()=>{
+          {driveFolder && folder===folderUrl(driveFolder) ? <div className="text-sm">
+            <a href={folder} target="_blank" rel="noopener noreferrer" className="font-bold underline">기본 저장 위치 · {driveFolder.name} ↗</a>
+            {driveFolder.linkEditable && <p className="font-bold text-amber-900">설정 당시 링크가 있는 누구나 편집할 수 있는 폴더입니다. 저장 전에 공유 범위를 확인하세요.</p>}
+          </div> : <p className="text-sm">이름을 입력하면 내 드라이브 최상위에 앱 전용 폴더를 만들거나 재사용합니다. 기존 폴더는 앱에 접근 권한이 있는 폴더 링크를 붙여넣으세요. 공유 폴더는 다른 사람도 PDF를 볼 수 있습니다.</p>}
+          {driveUnavailable && <p role="alert">저장 위치를 불러오지 못했습니다. 새로고침하세요.</p>}
+          <button type="button" className={primary} disabled={driveUnavailable || !folder.trim() || saving || links.length===pdf.files.length} onClick={async()=>{
+            setDriveError("");
             setSaving(true);
             const controller=new AbortController();
             setWaiting(controller);
@@ -146,11 +154,17 @@ function Prepared({job,action,owner}:{owner:string;job:Job;action:Action}) {
                 try { localStorage.setItem(storageKey,folderUrl(destination)); } catch { /* optional */ }
               },url=>setLinks(prev=>[...prev,url]),progress,controller.signal);
             } catch(e) {
-              progress(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 연결이 끊겼습니다. 폴더에서 파일을 확인한 뒤 다시 시도하세요.");
+              progress("");
+              setDriveError(e instanceof Error && /[가-힣]/.test(e.message) ? e.message : "저장 연결이 끊겼습니다. 폴더에서 파일을 확인한 뒤 다시 시도하세요.");
             } finally { setWaiting(null); setSaving(false); }
           }}>{saving ? "처리 중…" : links.length===pdf.files.length ? "Drive 저장 완료" : links.length ? "남은 PDF 저장 · Google Drive" : "PDF 저장 · Google Drive"}</button>
           {waiting && <button className={button} type="button" onClick={()=>waiting.abort()}>연결 대기 취소</button>}
           {target && <a className={button} href={folderUrl(target)} target="_blank" rel="noopener noreferrer">{target.name} 폴더 열기 ↗</a>}
+          {driveError && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-red-900">
+            <strong>Drive 저장 미완료</strong><p>{driveError}</p>
+            {driveError.includes("Google Drive API") && <a className="font-bold underline" target="_blank" rel="noopener noreferrer"
+              href={"https://console.cloud.google.com/apis/library/drive.googleapis.com"+(driveError.match(/프로젝트 번호 (\d+)/)?.[1] ? "?project="+driveError.match(/프로젝트 번호 (\d+)/)?.[1] : "")}>Google Drive API 사용 설정 열기 ↗</a>}
+          </div>}
           {status && <p className="text-sm font-semibold" role="status">{status}</p>}
         </div>
         {pdf.files.map((file,i)=><div key={file.name} className="space-y-2">

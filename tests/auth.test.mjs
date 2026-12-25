@@ -3192,3 +3192,9 @@ test("fax Drive OAuth works without an opener and only confirms a complete uploa
   parent="wrong";
   assert.match((await chunk(3145728)).error,/위치/);
 });
+
+test("Drive setup guidance identifies the disabled Google Cloud project",async()=>{
+  const {checkDrive}=load("src/server/drive-folder.ts",{});
+  const response=Response.json({error:{details:[{reason:"SERVICE_DISABLED",metadata:{consumer:"projects/123456"}}]}},{status:403});
+  await assert.rejects(checkDrive(response),/Google Drive API.*프로젝트 번호 123456/);
+});
