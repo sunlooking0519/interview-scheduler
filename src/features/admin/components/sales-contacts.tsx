@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { BusinessCardPreview } from "@/features/admin/components/business-card-preview";
 import { createContact, moveSalesContact, updateContact } from "@/app/admin/sales/actions";
 
 type Contact = {
@@ -24,7 +24,7 @@ export function SalesContacts({ organizationId, contacts, cards, canMove }: { or
       return <article key={contact.id} className="rounded-xl border border-slate-200 p-3 sm:p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2"><h3 className="font-bold">{contact.name}</h3><span className="text-xs text-slate-500">명함 {linkedCards.length}장</span></div>
         {(contact.title || contact.role) && <p className="mt-1 text-sm text-slate-600">{[contact.title, contact.role].filter(Boolean).join(" · ")}</p>}
-        {linkedCards.length > 0 && <div className="mt-3 flex gap-2 overflow-x-auto">{linkedCards.map((businessCard) => businessCard.url && <a key={businessCard.id} href={businessCard.url} target="_blank" rel="noopener noreferrer" aria-label={`${contact.name} 명함 보기`} className="shrink-0"><Image src={businessCard.url} alt={`${contact.name} 명함`} width={140} height={90} unoptimized className="h-20 w-32 rounded-lg border border-slate-200 object-contain" /></a>)}</div>}
+        {linkedCards.length > 0 && <div className="mt-3 flex gap-2 overflow-x-auto">{linkedCards.map((businessCard) => businessCard.url && <BusinessCardPreview key={businessCard.id} url={businessCard.url} label={`${contact.name} 명함`} compact />)}</div>}
         <form action={updateContact} className="mt-3 grid gap-2 sm:grid-cols-2">
           <input type="hidden" name="organization_id" value={organizationId}/><input type="hidden" name="id" value={contact.id}/>
           <label className="text-xs text-slate-600">이름<input name="name" required maxLength={120} defaultValue={contact.name} className={`${input} mt-1`}/></label>
