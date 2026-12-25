@@ -4,11 +4,11 @@ import { schoolLevels } from "@/features/admin/school-filters";
 import { useState } from "react";
 import { ProposalPicker, type Proposal } from "../../sales/fax/proposals";
 
-export type Destination = { kind: "school" | "sales"; id: string; name: string; fax: string; level: string | null; area: string };
+export type Destination = { contact?:string; kind: "school" | "sales"; id: string; name: string; fax: string; level: string | null; area: string };
 const panel = "space-y-4 rounded-2xl border border-slate-200 bg-white p-5";
 const field = "min-w-0 rounded-xl border border-slate-300 bg-white p-3 text-sm";
 
-export function StartFax({files, destinations}: { files: Proposal[]; destinations: Destination[] }) {
+export function StartFax({files, destinations, begin}: { begin:(rows:Destination[],files:string[],index:number)=>void; files: Proposal[]; destinations: Destination[] }) {
   const [ids,select] = useState<string[]>([]);
   const [kind,filter] = useState("");
   const [level,setLevel] = useState("");
@@ -75,12 +75,15 @@ export function StartFax({files, destinations}: { files: Proposal[]; destination
     {picked.length > 1 && <section className={panel}>
       <h2 className="font-bold">기관별 팩스번호 및 표지 확인</h2>
       {ids.length ? <>
-        <p className="text-sm text-slate-600">각 기관의 표지를 새 탭에서 확인하고 휴대폰 팩스 앱에서 한 곳씩 발송하세요.</p>
-        {picked.map(d=><a key={d.kind+d.id} target="_blank" rel="noopener noreferrer"
-          className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm hover:bg-indigo-50"
-          href={"/admin/sales/fax?"+new URLSearchParams({kind:d.kind,org:d.id,files:ids.join(",")})}>
-          {label(d)}<strong className="text-indigo-700">표지 확인 ↗</strong>
-        </a>)}
+        <button type="button" onClick={()=>begin(picked,ids,0)} className="rounded-xl bg-indigo-700 px-4 py-3 font-semibold text-white">
+          선택한 {picked.length}곳 순차 작업 시작 →
+        </button>
+        <p className="text-sm text-slate-600">아래 순서로 진행합니다. 작업 화면에서 전체 PDF를 한 번에 저장할 수 있습니다.</p>
+        {picked.map((d,i)=><button type="button" key={d.kind+d.id}
+          className="flex w-full flex-wrap justify-between gap-2 rounded-lg border border-slate-200 p-3 text-left text-sm hover:bg-indigo-50"
+          onClick={()=>begin(picked,ids,i)}>
+          {i+1}. {label(d)}<strong className="text-indigo-700">여기서 시작 →</strong>
+        </button>)}
       </> : <p>먼저 제안서를 선택하세요.</p>}
     </section>}
   </form>;

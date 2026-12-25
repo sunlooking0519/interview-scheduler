@@ -52,27 +52,41 @@ export async function chooseFolder(progress:Progress,signal:AbortSignal) {
   }
 }
 
-export async function saveDrive(files:File[],folder:string,previous:Folder|null,start:number,
-  onFolder:(target:Folder)=>void,saved:(url:string)=>void,progress:Progress,signal:AbortSignal,existing?:Connection) {
-  const {request,wait,finish}=connection(false,existing);
+export async function openDrive(folder:string,previous:Folder|null,progress:Progress,signal:AbortSignal,existing?:Connection) {
+  const login=connection(false,existing);
+  const {request,wait,finish}=login;
   try {
-    const target=await wait("folder",JSON.stringify({folder:previous?folderUrl(previous):folder}),progress,signal);
+    const target:Folder=await wait("folder",JSON.stringify({folder:previous?folderUrl(previous):folder}),progress,signal);
     if(!target.id || (previous && previous.id!==target.id)) throw new Error("이전에 저장한 폴더를 확인하세요.");
-    onFolder(target);
-    for(let i=start;i<files.length;i++) {
-      const file=files[i];
-      progress(target.name+" 폴더에 저장 중 ("+(i+1)+"/"+files.length+")");
-      const {session}=await request("start",JSON.stringify({name:file.name,size:file.size,folder:target.id}));
-      const chunk=3*1024*1024;
-      for(let offset=0;offset<file.size;offset+=chunk) {
-        const part=file.slice(offset,offset+chunk);
-        const result=await request("chunk",part,{"x-fax-session":session,"x-fax-offset":String(offset)});
-        if(offset+part.size===file.size) {
-          if(!result.file) throw new Error("Drive 저장 결과를 확인하지 못했습니다.");
-          saved("https://drive.google.com/file/d/"+encodeURIComponent(result.file)+"/view");
-        } else if(result.next!==offset+part.size) throw new Error("Drive 전송이 중단되었습니다.");
+    async function upload(files:File[],start:number,saved:(url:string)=>void) {
+      for(let i=start;i<files.length;i++) {
+        const file=files[i];
+        progress(target.name+" 폴더에 저장 중 ("+(i+1)+"/"+files.length+")");
+        const {session}=await request("start",JSON.stringify({name:file.name,size:file.size,folder:target.id}));
+        const chunk=3*1024*1024;
+        for(let offset=0;offset<file.size;offset+=chunk) {
+          const part=file.slice(offset,offset+chunk);
+          const result=await request("chunk",part,{"x-fax-session":session,"x-fax-offset":String(offset)});
+          if(offset+part.size===file.size) {
+            if(!result.file) throw new Error("Drive 저장 결과를 확인하지 못했습니다.");
+            saved("https://drive.google.com/file/d/"+encodeURIComponent(result.file)+"/view");
+          } else if(result.next!==offset+part.size) throw new Error("Drive 전송이 중단되었습니다.");
+        }
       }
     }
-    progress(target.name+" 폴더에 PDF "+files.length+"개를 저장했습니다.");
-  } finally { finish(); }
+    return {target,upload,finish,session:{id:login.id,expires:existing && existing.id===login.id ? existing.expires : Date.now()+480000}};
+  } catch(error) {
+    finish();
+    throw error;
+  }
+}
+
+export async function saveDrive(files:File[],folder:string,previous:Folder|null,start:number,
+  onFolder:(target:Folder)=>void,saved:(url:string)=>void,progress:Progress,signal:AbortSignal,existing?:Connection) {
+  const drive=await openDrive(folder,previous,progress,signal,existing);
+  try {
+    onFolder(drive.target);
+    await drive.upload(files,start,saved);
+    progress(drive.target.name+" 폴더에 PDF "+files.length+"개를 저장했습니다.");
+  } finally { drive.finish(); }
 }

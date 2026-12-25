@@ -1,4 +1,4 @@
-import { limit, shrink } from "./compress";
+import { limit, shrink, type Sheet } from "./compress";
 import { defaultFaxRecipient } from "./recipient";
 import { PDFDocument, PageSizes } from "pdf-lib";
 import type { Job } from "./fax";
@@ -75,16 +75,23 @@ function coverImage(job: Job, pages: number) {
   return canvas.toDataURL("image/png");
 }
 
-export async function buildFax(job: Job) {
+// Each work session has a fixed ordered set of proposals. Never cache its recipient cover.
+export type BatchCache = {sources:Map<string,ArrayBuffer>; sheets:Map<number,Sheet>};
+export async function buildFax(job: Job, cache?: BatchCache) {
   const doc = await PDFDocument.create();
   let bytes = 0;
   for (const item of job.files) {
-    const response = await fetch("/admin/proposals/file?batch&id="+encodeURIComponent(item.id), {cache:"no-store"});
-    if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf"))
-      throw new Error("제안서 접근 권한과 로그인 상태를 확인하세요.");
-    const buffer = await response.arrayBuffer();
+    let buffer = cache?.sources.get(item.id);
+    if (!buffer) {
+      const response = await fetch("/admin/proposals/file?batch&id="+encodeURIComponent(item.id), {cache:"no-store"});
+      if (!response.ok || !response.headers.get("content-type")?.startsWith("application/pdf"))
+        throw new Error("제안서 접근 권한과 로그인 상태를 확인하세요.");
+      buffer = await response.arrayBuffer();
+
+    }
     bytes += buffer.byteLength;
     if (bytes > 32*1024*1024) throw new Error("선택한 PDF 합계가 32MB를 넘습니다. 자료를 나누어 준비하세요.");
+    cache?.sources.set(item.id,buffer);
     const source = await PDFDocument.load(buffer);
     if (!source.getPageCount()) throw new Error("빈 PDF는 사용할 수 없습니다.");
     const pages = await doc.copyPages(source, source.getPageIndices());
@@ -97,7 +104,7 @@ export async function buildFax(job: Job) {
   }
   const pdf = await doc.save();
   const originalSize = pdf.length;
-  const parts = originalSize > limit ? await shrink(pdf) : [pdf];
+  const parts = originalSize > limit ? await shrink(pdf,cache?.sheets,job.cover) : [pdf];
   const name = job.organization.replace(/[^가-힣a-zA-Z0-9_-]/g,"_").slice(0,60)+"_팩스_"+job.id.slice(0,8);
   const files = parts.map((part,i)=>new File([new Uint8Array(part)],name+(parts.length>1?"_"+String(i+1).padStart(3,"0"):"")+".pdf",{type:"application/pdf"}));
   return { files, originalSize, pages:doc.getPageCount() };

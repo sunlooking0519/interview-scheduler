@@ -2,7 +2,7 @@ import { PDFDocument } from "pdf-lib";
 
 // Leave space below the mobile app's decimal 8 MB cutoff.
 export const limit = 7_500_000;
-type Sheet = { width:number; height:number; jpg:Uint8Array };
+export type Sheet = { width:number; height:number; jpg:Uint8Array };
 
 async function pack(sheets:Sheet[]):Promise<Uint8Array[]> {
   const doc = await PDFDocument.create();
@@ -17,7 +17,7 @@ async function pack(sheets:Sheet[]):Promise<Uint8Array[]> {
   return [...await pack(sheets.slice(0,mid)), ...await pack(sheets.slice(mid))];
 }
 
-export async function shrink(pdf:Uint8Array) {
+export async function shrink(pdf:Uint8Array,cache?:Map<number,Sheet>,cover=false) {
   const engine = await import("pdfjs-dist");
   const root = "/fax-pdf/";
   engine.GlobalWorkerOptions.workerSrc = root+"build/pdf.worker.min.mjs?v="+engine.version;
@@ -30,7 +30,7 @@ export async function shrink(pdf:Uint8Array) {
   let sheets:Sheet[] = [], size = 0;
   try {
     const source = await task.promise;
-    for(let i=1;i<=source.numPages;i++) {
+    const render=async (i:number):Promise<Sheet>=>{
       const page = await source.getPage(i);
       const {width,height} = page.getViewport({scale:1});
       const viewport = page.getViewport({scale:2200/Math.max(width,height)});
@@ -46,12 +46,19 @@ export async function shrink(pdf:Uint8Array) {
       ctx.putImageData(pixels,0,0);
       const blob = await new Promise<Blob>((resolve,reject)=>canvas.toBlob(
         b=>b ? resolve(b) : reject(new Error("페이지 압축에 실패했습니다.")),"image/jpeg",0.82));
-      if (sheets.length && size+blob.size+2048>limit) {
+      return {width,height,jpg:new Uint8Array(await blob.arrayBuffer())};
+    }
+    for(let i=1;i<=source.numPages;i++) {
+      const index=cover?i-1:i;
+      const sheet=(index>0 && cache?.get(index)) || await render(i);
+      if(index>0 && cache && !cache.has(index)) cache.set(index,sheet);
+      const cost=sheet.jpg.byteLength+2048;
+      if(sheets.length && size+cost>limit) {
         parts.push(...await pack(sheets));
         sheets=[]; size=0;
       }
-      sheets.push({width,height,jpg:new Uint8Array(await blob.arrayBuffer())});
-      size+=blob.size+2048;
+      sheets.push(sheet);
+      size+=cost;
     }
     if(sheets.length) parts.push(...await pack(sheets));
     return parts;

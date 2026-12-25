@@ -3277,3 +3277,39 @@ test("Google Picker accepts folders only and disposes the dialog on selection or
   await assert.rejects(pick(),/취소/);
   assert.equal(disposed,2);
 });
+
+test("fax queue preserves list and proposal order across reload and isolates retries",()=>{
+  const {restore,startBatch,pending}=load("src/app/admin/proposals/fax/queue.ts",{});
+  const batch=startBatch(["c","a","b","d"].map(id=>({kind:"school",id})),["second","first"],2,{id:"x",name:"팩스"});
+  batch.items[0].status="저장 완료";
+  batch.items[0].links=["https://drive.google.com/file/d/ok/view"];
+  batch.items[2].status="실패";
+  batch.items[3].status="건너뜀";
+  const saved=restore(JSON.stringify(batch));
+  assert.equal(saved.current,2);
+  assert.deepEqual(Array.from(saved.items,r=>r.key),["schoolc","schoola","schoolb","schoold"]);
+  assert.deepEqual([...saved.ids],["second","first"]);
+  assert.deepEqual([...pending(saved)],[1,2]);
+  assert.deepEqual([...pending(saved,true)],[2]);
+  assert.equal(restore("invalid"),null);
+  saved.items[0].links=["javascript:alert(1)"];
+  assert.equal(restore(JSON.stringify(saved)),null);
+});
+
+test("fax queue only prepares a job for the selected organization and current number",async()=>{
+  let number="0621111111";
+  const {prepareSchool}=load("src/app/admin/proposals/fax/prepare.ts",{
+    "@/server/admin-auth":{requireAdmin:async()=>({supabase:{schema:()=>({rpc:async(name,args)=>{
+      if(name==="prepare_fax") {
+        assert.equal(args.p_recipient,"담당자");
+        assert.equal(args.p_files.join(","),"b,a");
+        return {data:"job"};
+      }
+      return {data:{job:{organization:"학교",number}}};
+    }})}})}
+  });
+  const prepare=()=>prepareSchool({name:"학교",fax:"0621111111",id:"s",kind:"school"},["b","a"]," 담당자 ",true);
+  assert.equal((await prepare()).number,number);
+  number="0622222222";
+  assert.equal(await prepare(),null);
+});
