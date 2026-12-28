@@ -1,3 +1,4 @@
+import { collectBounces, lastCollection } from "@/server/bounce-sync";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -5,7 +6,7 @@ import { requireAdmin, requireSalesStaff } from "@/server/admin-auth";
 import { isAdmin } from "../../../../../lib/supabase/admin-role";
 
 const path = "/admin/proposals/history";
-const labels = { accepted: "발송 접수", sending: "처리 중", failed: "발송 실패", unknown: "결과 미확인" };
+const labels = { bounced: "반송 · 주소 재확인", review: "반송 · 사유 확인", accepted: "발송 접수", sending: "처리 중", failed: "발송 실패", unknown: "결과 미확인" };
 const field = "rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold";
 type Params = { kind?: string; org?: string; q?: string; status?: string; page?: string; result?: string };
 type Entry = {
@@ -14,6 +15,18 @@ type Entry = {
   mail_subject: string | null; mail_body: string | null; started_at: string;
   status: keyof typeof labels; logged: boolean;
 };
+
+export const maxDuration = 60;
+async function sync() {
+  "use server";
+  await requireAdmin();
+  try {
+    await collectBounces();
+  } catch {
+    redirect(path+"?result=unavailable");
+  }
+  revalidatePath(path);
+}
 
 async function recover(form: FormData) {
   "use server";
@@ -30,6 +43,7 @@ export default async function History({ searchParams }: { searchParams: Promise<
   const kind = params.kind === "school" || params.kind === "sales" ? params.kind : "";
   const org = kind && params.org && /^[0-9a-f-]{36}$/i.test(params.org) ? params.org : "";
   if (!admin && !org) redirect("/admin/sales");
+  const collection = admin ? await lastCollection().catch(() => null) : null;
   const q = (params.q ?? "").trim().slice(0,100);
   const status = params.status && Object.hasOwn(labels, params.status) ? params.status : "";
   const page = Math.max(1,Math.min(100000, Math.trunc(Number(params.page)) || 1));
@@ -47,6 +61,22 @@ export default async function History({ searchParams }: { searchParams: Promise<
       <h1 className="text-3xl font-bold">제안서 발송 내역</h1>
       <p className="mt-2 text-sm text-slate-600">발송 접수는 네이버 메일 서버가 메일을 받았다는 뜻입니다. 수신자의 도착·열람 여부는 확인할 수 없습니다.</p>
     </header>
+    {admin && <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 text-sm">
+      <form action={sync} className="flex flex-wrap items-center gap-3">
+        <strong>네이버 반송 메일 · 매일 오후 9시 자동 수집</strong>
+        <button className={field}>지금 수집</button>
+      </form>
+      <p>학교 제안서의 수신 주소 오류(550 5.1.1)는 후속관리에 기록하고 해당 주소를 발송에서 제외합니다. 그 외 반송은 사유를 확인해 주세요.</p>
+      {!collection || params.result==="unavailable" ? <p role="alert">수집 상태를 확인할 수 없습니다. 서버 설정을 확인해 주세요.</p>
+        : !collection.checked_at ? <p>첫 수집 대기 중 · 최근 30일 받은메일함부터 확인합니다.</p>
+        : <div role="status">
+          <p>최근 실행 {new Date(collection.checked_at).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} · 신규 반송 {collection.matched}건 · 연결 불가 {collection.unmatched}건</p>
+          {collection.result==="connection" && <p>수집 중단 · 네이버 메일의 IMAP 사용 설정과 앱 비밀번호를 확인한 후 다시 시도하세요.</p>}
+          {collection.result==="database" && <p>반송 기록 저장 실패 · 다시 시도하세요.</p>}
+          {collection.result==="more" && <p>남은 메일은 다음 실행에 이어집니다. 지금 수집을 누르면 바로 계속합니다.</p>}
+          {collection.unmatched>0 && <p>연결하지 못한 반송은 네이버 받은메일함에서 확인하세요.</p>}
+        </div>}
+    </section>}
     <form action={path} className="flex flex-wrap gap-2">
       {org ? <><input type="hidden" name="org" value={org}/><input type="hidden" name="kind" value={kind}/></>
         : <select className={field} name="kind" aria-label="대상" defaultValue={kind}><option value="">전체 대상</option><option value="school">학교</option><option value="sales">영업기관</option></select>}

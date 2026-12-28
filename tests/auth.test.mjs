@@ -2775,6 +2775,7 @@ test("dispatch history limits instructors to one organization and protects origi
     },
   };
   const { default: History } = load("src/app/admin/proposals/history/page.tsx", {
+    "@/server/bounce-sync": {lastCollection: async () => null},
     "react/jsx-runtime": jsxRuntime, "next/link": {default: "a"}, "next/cache": {},
     "next/navigation": { redirect: url => { throw new Error(url); } },
     "../../../../../lib/supabase/admin-role": { isAdmin: () => admin },
@@ -3335,4 +3336,58 @@ test("fax queue only prepares a job for the selected organization and current nu
   assert.equal((await prepare()).number,number);
   number="0622222222";
   assert.equal(await prepare(),null);
+});
+
+test("Naver return binds recipient, original subject and KST, ignoring attached originals", async () => {
+  const { parseBounce, noticePart } = load("src/server/bounce-parser.ts", {"html-to-text":await import("html-to-text")});
+  const subject = "[네이버 메일] abc@example.com으로 메일 발송이 실패되었습니다.";
+  const html = "<p>보낸 시간: 2026-12-28 PM 06:24 (GMT +09:00)</p>받는 사람 주소: <a href='mailto:abc@example.com'>abc@example.com</a><br>메일 제목: 학교 교육 · 안내<br>실패 사유: 주소 오류<br>사유 원문: 550 5.1.1 No such user.";
+  const args = parseBounce(subject,html,true);
+  assert.equal(args.p_sent,"2026-12-28T09:24:00.000Z");
+  assert.equal(args.p_reason,"invalid");
+  assert.equal(args.p_subject,"학교 교육 · 안내");
+  assert.equal(parseBounce(subject,html.replace("550 5.1.1","452 4.2.2"),true).p_reason,"review");
+  assert.equal(parseBounce(subject.replace("abc","bad"),html,true),undefined);
+  assert.equal(noticePart({type:"multipart/mixed",childNodes:[
+    {type:"message/rfc822",childNodes:[{type:"text/html",part:"1.1"}]},
+    {type:"text/html",part:"2"}
+  ]}).part,"2");
+});
+
+test("bounce sync uses read-only IMAP, advances past committed messages only and leaves attachments untouched", async () => {
+  const env = process.env.NAVER_MAIL_PASSWORD;
+  process.env.NAVER_MAIL_PASSWORD = "test";
+  try {
+    let state;
+    const db = {
+      from:()=>db, select:()=>db, eq:()=>db,
+      single:async()=>({data:{validity:"1",last_uid:2}}),
+      update:value=>{state=value;return db;}, is:async()=>({}),
+      rpc:async()=>({data:"matched"}),
+    };
+    class ImapFlow {
+      on() {} close() {} async connect() {}
+      async mailboxOpen(name,options) { assert.equal(name,"INBOX");assert.equal(options.readOnly,true);return {uidValidity:1n}; }
+      async search() {return [2,3,4];}
+      async fetchOne(uid) {
+        if(uid==="4") throw new Error("timeout");
+        assert.equal(uid,"3");
+        return {envelope:{from:[{address:"sender"}]},bodyStructure:{part:"1",type:"text/html"}};
+      }
+      async download(uid,part) {assert.equal(part,"1");return {content:[Buffer.from("notice")]};}
+    }
+    const {collectBounces} = load("src/server/bounce-sync.ts",{
+      "server-only":{},imapflow:{ImapFlow},
+      "../../lib/supabase/service":{createServiceClient:()=>({schema:()=>db})},
+      "./naver-smtp":{officialMail:"sender",mailConfiguration:()=>"ready"},
+      "./bounce-parser":{sender:"sender",noticePart:x=>x,parseBounce:()=>({})}
+    });
+    await collectBounces();
+    assert.equal(state.last_uid,3);
+    assert.equal(state.matched,1);
+    assert.equal(state.result,"connection");
+  } finally {
+    if(env===undefined) delete process.env.NAVER_MAIL_PASSWORD;
+    else process.env.NAVER_MAIL_PASSWORD=env;
+  }
 });

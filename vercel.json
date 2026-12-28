@@ -1,5 +1,6 @@
 {
   "crons": [
+    { "path": "/api/proposals/bounces", "schedule": "0 12 * * *" },
     { "path": "/api/calendar/sync", "schedule": "0 0 * * *" },
     { "path": "/api/reservations/cleanup", "schedule": "30 0 * * *" },
     { "path": "/api/resumes/cleanup", "schedule": "0 1 * * *" }
